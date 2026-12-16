@@ -5,6 +5,7 @@
 <title>Miragem</title>
 <meta name=viewport content="width=device-width,initial-scale=1">
 <meta name=theme-color content=#0b0a09>
+<link rel=icon type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230b0a09'/%3E%3Cg fill='%23ffb43c' stroke='%23ffb43c'%3E%3Ccircle cx='32' cy='32' r='27' fill='none' stroke-width='4'/%3E%3C/g%3E%3Cg fill='%23ffb43c'%3E%3Cpath d='M14 40a18 18 0 0 1 36 0z'/%3E%3Crect x='10' y='43' width='44' height='3.5'/%3E%3Crect x='17' y='49' width='30' height='3' opacity='.7'/%3E%3Cpath d='M30.5 9h3v10h-3zM13 19.6l2.1-2.1 6.6 6.6-2.1 2.1zM51 19.6l-2.1-2.1-6.6 6.6 2.1 2.1z'/%3E%3C/g%3E%3C/svg%3E">
 <style>
 /* The class on <body> is the state of the page:
    l = loading, m = menu, g = in the scene (g p while the mouse is captured), l e = failed to start
@@ -200,6 +201,36 @@ h1 { margin: 0; font: 700 4.2em/0.9 var(--f); font-stretch: 75%; letter-spacing:
 #mk p, #tg p { position: absolute; left: 0; top: 0; margin: 0; padding: .1em .5em; border-radius: 3px; background: var(--glass); font-weight: 600; font-size: .82em; white-space: nowrap; will-change: transform; color: var(--tx); text-shadow: none; }
 #mk p.en { background: none; color: var(--bad); font-size: 1.1em; padding: 0; }
 #mk p.ob { color: #8fe6ff; box-shadow: inset 0 0 0 1px #4fe3ff40; }
+#mk p.wr { color: #ffd0c8; background: #b0100a99; box-shadow: 0 0 .9em #ff3a2a80; animation: wr .5s infinite alternate; }
+#mk p.wr.in { background: #e0140cd0; font-size: 1em; }
+@keyframes wr { to { opacity: .55; } }
+#mk p.dp { color: #ffcf7a; background: #0b0a0980; font-size: .74em; }
+#mk p.dp.hl { color: #9dff9a; }
+#mk p.hpb { width: 3.2em; height: 5px; padding: 0; border-radius: 1px; background: linear-gradient(90deg, #ff5a40 calc(var(--v, 1) * 100%), #ffffff26 0); box-shadow: 0 0 0 1px #0008; }
+#clr { position: absolute; left: 50%; top: 23%; transform: translateX(-50%); margin: 0; opacity: 0; font: 700 1.5em/1 var(--f); font-stretch: 75%; letter-spacing: .45em; text-transform: uppercase; color: #8fe6ff; text-shadow: 0 0 1em #4fe3ff90; white-space: nowrap; }
+#clr::before, #clr::after { content: ''; display: inline-block; width: 3em; height: 1px; margin: 0 .9em; vertical-align: middle; background: currentColor; opacity: .6; }
+#clr.on { animation: clr 2.6s ease-out forwards; }
+#clr.b2 { color: #ff6b5a; text-shadow: 0 0 1em #ff3a2a; font-size: 2em; }
+@keyframes clr { 0% { opacity: 0; letter-spacing: .9em; } 12% { opacity: 1; letter-spacing: .45em; } 75% { opacity: 1; } 100% { opacity: 0; } }
+#sum { position: absolute; right: 2em; top: 50%; transform: translate(130%, -50%); width: min(26em, 40vw); padding: 1em 1.3em 1.1em; border-left: 2px solid var(--a); background: linear-gradient(90deg, #0b0a09e8, #0b0a09b0); color: var(--tx); text-shadow: none; transition: transform .6s cubic-bezier(.2,.8,.2,1); }
+#sum.on { transform: translate(0, -50%); }
+#sum small { color: var(--a); font-size: .72em; letter-spacing: .3em; text-transform: uppercase; }
+#sum h3 { margin: .2em 0 .6em; font: 700 1.7em/1.05 var(--f); font-stretch: 75%; text-transform: uppercase; letter-spacing: .04em; }
+#sum .st { display: flex; gap: 2em; margin: 0 0 .7em; }
+#sum .st span { font-size: .7em; letter-spacing: .2em; text-transform: uppercase; color: var(--dim); }
+#sum .st b { display: block; font-size: 1.5em; letter-spacing: .02em; color: var(--tx); }
+#sum em { font-style: normal; font-size: .7em; } #sum em.up { color: #9dff9a; } #sum em.dn { color: var(--bad); }
+#sum table { width: 100%; border-collapse: collapse; font-size: .85em; }
+#sum th { text-align: left; font-weight: 400; font-size: .75em; letter-spacing: .15em; text-transform: uppercase; color: var(--dim); }
+#sum td, #sum th { padding: .2em .3em; } #sum td + td, #sum th + th { text-align: right; }
+#sum tr.me td { color: var(--a); }
+#dmg i { position: absolute; left: 50%; top: 50%; width: 30vmin; height: 30vmin; margin: -15vmin; border-radius: 50%; border-top: 5px solid #ff3a2a; opacity: 0; transform: rotate(var(--a, 0rad)); filter: drop-shadow(0 0 6px #ff2a1a); }
+#dmg i.on { animation: dmg 1s ease-out; }
+@keyframes dmg { 0% { opacity: 1; } 100% { opacity: 0; } }
+#fade { position: fixed; inset: 0; z-index: 6; background: #000; opacity: 0; pointer-events: none; transition: opacity .8s; }
+#fade.on { opacity: 1; }
+#fade.in { animation: fin 1.6s ease-out; }
+@keyframes fin { 0% { opacity: 1; } 100% { opacity: 0; } }
 #tg p { color: var(--a); }
 /* scoreboard */
 #sb { position: absolute; left: 50%; top: 14%; transform: translateX(-50%); min-width: 24em; padding: 1em 1.4em; display: none; color: var(--tx); text-shadow: none; background: var(--glass2); border-top: 2px solid var(--a); }
@@ -248,6 +279,7 @@ h1 { margin: 0; font: 700 4.2em/0.9 var(--f); font-stretch: 75%; letter-spacing:
           <i><b>Botão direito</b> <b>G</b></i>Granada
           <i><b>1</b> <b>2</b> <b>3</b> <b>Roda</b></i>Rifle, pistola, míssil teleguiado
           <i><b>R</b></i>Recarregar
+          <i><b>F</b></i>Esquiva (fica intocável por um instante)
         </p>
         <p>
           <i><b>E</b></i>Segurar: religar, reprogramar, poupar
@@ -287,10 +319,14 @@ h1 { margin: 0; font: 700 4.2em/0.9 var(--f); font-stretch: 75%; letter-spacing:
   <div id=chc><h3 id=chq></h3><p id=cha></p><p id=chb></p><small id=cht></small></div>
   <div id=ttl><small id=tta></small><b id=ttn></b></div>
   <p id=sub></p>
+  <div id=dmg></div>
+  <p id=clr></p>
+  <div id=sum></div>
   <div id=dd><p>Abatido por <b id=dk></b></p><p>Sinal vital perdido · reconectando…</p></div>
 </div>
 <button id=o aria-label=Menu>≡</button>
 <div id=fim><small>Fim · Nova Aurora</small><h2 id=fti></h2><p id=fx></p><p id=ftr></p><div><button id=fag>Jogar de novo</button><button id=fok>Fechar</button></div></div>
+<div id=fade></div>
 <pre id=i></pre>
 <script>
 /*SCRIPT*/

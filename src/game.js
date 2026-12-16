@@ -15,7 +15,7 @@ const GUNM = meshes[30], AVA = meshes[31], FLASH = meshes[32], TRC = meshes[33],
 const A0 = 4, TR0 = A0 + MAXP * 5, P0 = TR0 + NTR, E0 = P0 + NPJ * 3, SEA = E0 + NEX * 7;
 // campaign (campaign.js): 6 per enemy (hull, robed body, missile body, eye, rifle, cannon), 3 per objective node (base, core, light pillar),
 // enemy bolts, ECO orbs (mine + one per player) and the EMP pulse
-const NEN = 48, NND = 18, NBO = 40, CB = SEA + 1, ND0 = CB + NEN * 6, BO0 = ND0 + NND * 3, EC0 = BO0 + NBO, NDYN = EC0 + MAXP + 2;
+const NEN = 48, NND = 18, NBO = 40, CB = SEA + 1, ND0 = CB + NEN * 6, BO0 = ND0 + NND * 3, EC0 = BO0 + NBO, NDR = 12, DR0 = EC0 + MAXP + 2, NDYN = DR0 + NDR;
 const SEAM = meshes[39];
 const DYN = new Float32Array(NDYN * 12), ibDyn = device.createBuffer({ size: DYN.byteLength, usage: BU.VERTEX | BU.COPY_DST });
 const TR = new Float64Array(NTR * 8); // tracers: origin, direction, length, start time
@@ -23,7 +23,8 @@ const EX = new Float64Array(NEX * 4); let nEx = 0; // explosions: position, star
 const PJ = []; let pjN = 0; // my missiles and grenades in flight
 let artT = 4, wpn = 0, ammoW = WPN.map((w) => w.mag), relW = 0, swapT = 0, nades = NADES, nadeT = 0, nadeRe = 0;
 let walk = true, grounded = false, jmp = 0, firing = 0, fireT = 0, reloadT = 0, hp = 100, alive = true, kick = 0, recoil = 0, flashT = 0, bobT = 0, nTr = 0;
-let ws = null, online = false, myId = -1, hitT = 0, hurtT = 0, MXHP = 100;
+let dashT = 0, dashCd = 0, iframeT = 0, dashX = 0, dashZ = 0;
+let ws = null, online = false, myId = -1, hitT = 0, hurtT = 0, MXHP = 100, beatT = 0;
 const players = new Map(); // id -> remote player
 const slots = new Int32Array(MAXP).fill(-1);
 const hudEl = $('u'), hpEl = $('hp'), amEl = $('am'), feedEl = $('kf'), sbEl = $('sb'), deadEl = $('dd'), hmEl = $('hm'), netEl = $('ns');
@@ -68,7 +69,9 @@ function rayCap(ox, oy, oz, dx, dy, dz, cx, ay, by, cz, r) {
 function step(dt, yaw, pitch) {
   const sp = (ks ? 9 : 5.4) * (CAMP && roleV === 3 ? 1.15 : 1) * (BEACH && F[CY] - EYE < WL - 0.3 ? 0.55 : ABYSS ? 0.85 : 1), mf = alive ? (tId >= 0 ? 0.7 : kf - kb) : 0, mr = alive ? kr - kl : 0, sy = sin(yaw), cw = cos(yaw);
   let tx = sy * mf + cw * mr, tz = -cw * mf + sy * mr; const l = sqrt(tx * tx + tz * tz); if (l > 1) { tx /= l; tz /= l; }
-  const k = 1 - exp(-dt * (ABYSS ? (grounded ? 6 : 3) : grounded ? 11 : 2)), vx = F[VX] + (tx * sp - F[VX]) * k, vz = F[VZ] + (tz * sp - F[VZ]) * k;
+  const k = 1 - exp(-dt * (ABYSS ? (grounded ? 6 : 3) : grounded ? 11 : 2));
+  let vx = F[VX] + (tx * sp - F[VX]) * k, vz = F[VZ] + (tz * sp - F[VZ]) * k;
+  if (dashT > 0) { dashT -= dt; vx = dashX * 19; vz = dashZ * 19; } // the dodge: a short burst along the keys held
   let vy = F[VY] - (ABYSS ? 2.5 : 21) * dt;
   if (ABYSS) { if (alive && jmp) vy += 15 * dt; if (alive && kd) vy -= 12 * dt; vy *= exp(-dt * 1.6); vy = clamp(vy, -5, 5); if (jmp && grounded) grounded = false; }
   else if (grounded && jmp && alive) { vy = 7.2; grounded = false; jmp = 0; }
@@ -80,11 +83,19 @@ function step(dt, yaw, pitch) {
   // stand on the ground: step up slopes and rocks, fall when there is nothing below
   const g = groundBelow(F[CX], F[CY], F[CZ], EYE + 0.45);
   if (g >= 0 && g < EYE + (grounded && F[VY] <= 0 ? 0.4 : 0.02)) { F[CY] += EYE - g; if (F[VY] < 0) F[VY] = 0; grounded = true; } else grounded = false;
-  if (grounded) bobT += sqrt(vx * vx + vz * vz) * dt;
+  if (grounded) { const b0 = floor(bobT * 1.7 / PI), sp = sqrt(vx * vx + vz * vz); bobT += sp * dt; if (walk && sp > 1.5 && floor(bobT * 1.7 / PI) !== b0) fx(STEP, min(1, sp / 7)); }
+}
+
+// a dodge (F): 0.22 s at 19 m/s in the direction of the keys held (forward if none), untouchable for 0.4 s, every 2.2 s
+function dash() {
+  if (!alive || menu || !walk || ABYSS || dashCd > 0) return;
+  let mf = kf - kb, mr = kr - kl; if (!mf && !mr) mf = 1;
+  const sy = sin(F[YAW]), cw = cos(F[YAW]); let x = sy * mf + cw * mr, z = -cw * mf + sy * mr; const l = hypot(x, z) || 1;
+  dashX = x / l; dashZ = z / l; dashT = 0.22; dashCd = 2.2; iframeT = 0.4; fx(DASH); hudText();
 }
 
 // ---------------------------------------------------------------- the rifle
-function reload() { if (alive && reloadT <= 0 && ammoW[wpn] < WPN[wpn].mag) { reloadT = WPN[wpn].rel; relW = wpn; click(0.5); } }
+function reload() { if (alive && reloadT <= 0 && ammoW[wpn] < WPN[wpn].mag) { reloadT = WPN[wpn].rel; relW = wpn; fx(RELOAD, 0); } }
 function pickW(i) { if (i === wpn || !alive) return; wpn = i; reloadT = 0; swapT = 0.3; fireT = max(fireT, 0.3); firing = 0; click(0.35); hudText(); }
 function shoot() {
   const fx = F[FX], fy = F[FY], fz = F[FZ], rx = F[RX], rz = F[RZ], ux = F[UX], uy = F[UY], uz = F[UZ];
@@ -93,14 +104,14 @@ function shoot() {
   let dx = fx + rx * a + ux * b, dy = fy + uy * b, dz = fz + rz * a + uz * b; const dl = sqrt(dx * dx + dy * dy + dz * dz); dx /= dl; dy /= dl; dz /= dl;
   const ox = F[CX], oy = F[CY], oz = F[CZ];
   let t = rayRock(ox, oy, oz, dx, dy, dz, 220), hit = -1, head = 0;
-  if (CAMP) { const r = enemyRay(ox, oy, oz, dx, dy, dz, t); if (r) { t = r[0]; send({ t: 'ehit', id: r[1], head: r[2], w: wpn }); hitT = 0.18; hmEl.className = r[2] ? 'h' : ''; } }
+  if (CAMP) { const r = enemyRay(ox, oy, oz, dx, dy, dz, t); if (r) { t = r[0]; send({ t: 'ehit', id: r[1], head: r[2], w: wpn }); const he = EN.get(r[1]); if (he) he.hT = F[TIME]; hitT = 0.18; fx(HITM, r[2] ? 1.35 : 1); hmEl.className = r[2] ? 'h' : ''; } }
   else for (const p of players.values()) {
     if (!p.alive) continue;
     const fy0 = p.y - EYE, hb = rayCap(ox, oy, oz, dx, dy, dz, p.x, fy0 + 1.72, fy0 + 1.74, p.z, 0.2), bb = rayCap(ox, oy, oz, dx, dy, dz, p.x, fy0 + 0.35, fy0 + 1.45, p.z, 0.4);
     if (hb >= 0 && hb < t) { t = hb; hit = p.id; head = 1; }
     if (bb >= 0 && bb < t) { t = bb; hit = p.id; head = 0; }
   }
-  if (hit >= 0) { send({ t: 'hit', id: hit, head, w: wpn }); hitT = 0.18; hmEl.className = head ? 'h' : ''; }
+  if (hit >= 0) { send({ t: 'hit', id: hit, head, w: wpn }); hitT = 0.18; fx(HITM, head ? 1.35 : 1); hmEl.className = head ? 'h' : ''; }
   // tracer from the muzzle to where the bullet stops
   const [mr, md, mf] = MUZ[wpn], mx = ox + rx * mr - ux * md + fx * mf, my = oy - uy * md + fy * mf, mz = oz + rz * mr - uz * md + fz * mf;
   const ex = ox + dx * t, ey = oy + dy * t, ez = oz + dz * t;
@@ -182,9 +193,10 @@ function tracer(ox, oy, oz, ex, ey, ez) {
 }
 // per-frame game logic, before render()
 function tick(dt) {
-  fireT -= dt; hitT -= dt; hurtT -= dt; recoil = max(0, recoil - dt * 6); flashT -= dt; swapT -= dt; nadeT -= dt;
+  fireT -= dt; hitT -= dt; hurtT -= dt; dashCd -= dt; iframeT -= dt; recoil = max(0, recoil - dt * 6); flashT -= dt; swapT -= dt; nadeT -= dt;
   if (nades < NADES && (nadeRe += dt) > 12) { nades++; nadeRe = 0; }
-  if (reloadT > 0 && (reloadT -= dt) <= 0) { ammoW[relW] = WPN[relW].mag; click(1); }
+  if (reloadT > 0 && (reloadT -= dt) <= 0) { ammoW[relW] = WPN[relW].mag; fx(RELOAD, 1); }
+  if (alive && hp > 0 && hp < 30 && (beatT -= dt) < 0) { beatT = 0.75 + hp / 60; fx(BEAT, 1 - hp / 45); }
   if (alive && !ammoW[wpn] && reloadT <= 0 && fireT <= 0) reload();
   if (firing && alive && !menu && walk && reloadT <= 0 && ammoW[wpn] > 0 && fireT <= 0) { if (wpn === 2) fireMissile(); else shoot(); if (!WPN[wpn].auto) firing = 0; }
   stepPJ(dt);
@@ -275,7 +287,7 @@ function hudText() {
   const v = alive ? hp : 0, hb = hpEl.parentNode;
   hpEl.textContent = v; hb.style.setProperty('--hp', v / MXHP); hb.classList.toggle('low', v / MXHP < 0.3);
   const emp = CAMP ? `<span class=${empT > 0 ? 'cd' : ''}>EMP ${empT > 0 ? Math.ceil(empT) + ' s' : 'pronto'}</span>` : '';
-  const h = `<small>${WPN[wpn].n}</small><b>${reloadT > 0 ? '··' : ammoW[wpn]}</b><i>/ ${WPN[wpn].mag}</i><em><span>Granadas ${'▮'.repeat(nades)}${'▯'.repeat(NADES - nades)}</span>${emp}</em>`;
+  const h = `<small>${WPN[wpn].n}</small><b>${reloadT > 0 ? '··' : ammoW[wpn]}</b><i>/ ${WPN[wpn].mag}</i><em><span>Granadas ${'▮'.repeat(nades)}${'▯'.repeat(NADES - nades)}</span>${emp}<span class=${dashCd > 0 ? 'cd' : ''}>Esquiva ${dashCd > 0 ? Math.ceil(dashCd) + ' s' : 'pronta'}</span></em>`;
   amEl.classList.toggle('low', ammoW[wpn] <= WPN[wpn].mag * 0.25);
   if (amEl.innerHTML !== h) amEl.innerHTML = h;
 }
@@ -361,20 +373,20 @@ function joinGame(name) {
         if (m.w === 2) whoosh(v, pan); else bang(m.w === 1 ? v * 0.75 : v, pan);
         break;
       }
-      case 'map': feed('Trocando de mapa…'); setTimeout(() => { location.href = location.pathname; }, 900); break;
+      case 'map': feed('Trocando de mapa…'); $('fade').className = 'on'; setTimeout(() => { location.href = location.pathname; }, 900); break;
       case 'boom': if (m.id !== myId) blast(m.p[0], m.p[1], m.p[2]); break;
-      case 'hp': if (m.id === myId) { if (m.hp < hp) { hurtT = 0.5; ouch(); } hp = m.hp; hudText(); } break;
+      case 'hp': if (m.id === myId) { if (m.hp < hp) { hurtT = 0.5; ouch(); kick += min(0.05, (hp - m.hp) * 0.0012) * (rnd() < 0.5 ? -1 : 1); } hp = m.hp; hudText(); } break;
       case 'kill': {
         if (m.k === 0) { // fell to an enemy (campaign)
           feed(`<b>${esc(nameOf(m.v))}</b> caiu <i>(${esc(m.en || '')})</i>`);
-          if (m.v === myId) { alive = false; hp = 0; firing = 0; deadEl.className = 'on'; $('dk').textContent = m.en || ''; hudText(); }
+          if (m.v === myId) { alive = false; hp = 0; firing = 0; deadEl.className = 'on'; $('dk').textContent = m.en || ''; hudText(); fx(DEATH); }
           const p = players.get(m.v); if (p) p.alive = false;
           break;
         }
         const hs = m.head ? ' <i>na cabeça</i>' : '', wn = WNAME[m.w | 0];
         feed(m.k === m.v ? `<b>${esc(nameOf(m.v))}</b> se explodiu <i>(${wn})</i>` : `<b>${esc(nameOf(m.k))}</b> ✦ <b>${esc(nameOf(m.v))}</b> <i>${wn}</i>${hs}`);
-        if (m.v === myId) { alive = false; hp = 0; firing = 0; deadEl.className = 'on'; $('dk').textContent = nameOf(m.k); hudText(); }
-        if (m.k === myId && m.v !== myId) { hitT = 0.4; hmEl.className = 'k'; }
+        if (m.v === myId) { alive = false; hp = 0; firing = 0; deadEl.className = 'on'; $('dk').textContent = nameOf(m.k); hudText(); fx(DEATH); }
+        if (m.k === myId && m.v !== myId) { hitT = 0.4; hmEl.className = 'k'; fx(KILLC); }
         const p = players.get(m.v); if (p) p.alive = false;
         break;
       }

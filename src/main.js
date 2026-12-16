@@ -608,6 +608,7 @@ const key = (e, v) => {
       else if (e.code === 'KeyR') reload();
       else if (e.code === 'KeyV' && !online) { walk = !walk; F[VY] = 0; }
       else if (e.code === 'KeyG') throwNade();
+      else if (e.code === 'KeyF') dash();
       else if (e.code === 'KeyC' && walk) campEmp();
       else if (e.code >= 'Digit1' && e.code <= 'Digit3' && walk) { if (!campKey(e.code.charCodeAt(5) - 49)) pickW(e.code.charCodeAt(5) - 49); }
       else if (e.code >= 'Digit1' && e.code <= 'Digit6' && !online && !walk) lookAt(...POSES[e.code.charCodeAt(5) - 49]);

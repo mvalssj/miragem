@@ -23,10 +23,13 @@ const ROLE_TXT = [
 const EN = new Map();
 const BO = new Float64Array(NBO * 10); let nBo = 0; // bolts: origin, direction, length, start time, hue, speed
 const PZF = new Float64Array(NND * 2).fill(-9);     // puzzle flashes per node: start time, result (-1 shown, 0 wrong, 1 right)
-let roleV = 0, trustV = 50, objS = null, empT = 0, subT = 0, ttlT = 0, chS = null, myVote = -1, pzSeq = [], empAt = [0, 0, 0, -9, 0.5];
+let drops = [], warns = [], clrT = 0, sumT = 0, chgS = 0;
+let roleV = 0, trustV = 50, objS = null, empT = 0, subT = 0, ttlT = 0, chS = null, myVote = -1, pzSeq = [], empAt = [0, 0, 0, -9, 0.5, 15];
 try { roleV = clamp(+localStorage.miragemRole || 0, 0, 3) | 0; } catch {}
 const subEl = $('sub'), obEl = $('ob'), trEl = $('trb'), prEl = $('pr'), chEl = $('chc'), bbEl = $('bb'), ttlEl = $('ttl'), mkEl = $('mk');
-const marks = Array.from({ length: 28 }, () => mkEl.appendChild(document.createElement('p')));
+const clrEl = $('clr'), sumEl = $('sum'), dmgEl = $('dmg'), fadeEl = $('fade');
+const dmgA = Array.from({ length: 4 }, () => dmgEl.appendChild(document.createElement('i'))); let dmgN = 0;
+const marks = Array.from({ length: 40 }, () => mkEl.appendChild(document.createElement('p')));
 if (CAMP) { $('m').classList.add('camp'); hudEl.classList.add('camp'); bDive.textContent = 'Iniciar campanha'; }
 
 // ---------------------------------------------------------------- messages from the server
@@ -37,46 +40,66 @@ function campMsg(m) {
       for (const r of m.l) {
         seen.add(r[0]); let e = EN.get(r[0]);
         if (!e) { e = { id: r[0], k: r[1], x: r[2], y: r[3], z: r[4], yaw: r[5] }; EN.set(r[0], e); }
-        e.tx = r[2]; e.ty = r[3]; e.tz = r[4]; e.tyaw = r[5]; e.hp = r[6]; e.st = r[7]; e.cv = r[8];
+        if (e.st === 1 && r[7] === 2) { const d = hypot(e.x - F[CX], e.z - F[CZ]); fx(CHIRP, min(1, 14 / (d + 6)), ((e.x - F[CX]) * F[RX] + (e.z - F[CZ]) * F[RZ]) / (d + 1)); }
+        if (e.st === undefined && (r[1] === 3 || r[1] === 5)) fx(ALARM);
+        if (r[9] && !e.chg && r[7] === 0 && F[TIME] - chgS > 0.25) { // a shot being charged: a rising whine when it is close
+          const d = hypot(r[2] - F[CX], r[4] - F[CZ]); if (d < 30) { chgS = F[TIME]; fx(CHARGE, EKC[r[1]].body > 2 ? 0.6 : 1, ((r[2] - F[CX]) * F[RX] + (r[4] - F[CZ]) * F[RZ]) / (d + 1)); }
+        }
+        e.chg = r[9] | 0; e.tx = r[2]; e.ty = r[3]; e.tz = r[4]; e.tyaw = r[5]; e.hp = r[6]; e.st = r[7]; e.cv = r[8];
       }
       for (const id of EN.keys()) if (!seen.has(id)) EN.delete(id);
+      drops = m.d || [];
       break;
     }
     case 'ef': bolt(m); break;
     case 'ek': {
       EN.delete(m.id);
       if (m.p && m.k !== 4) blast(m.p[0], m.p[1], m.p[2]);
-      if (m.by === myId) { hitT = 0.4; hmEl.className = 'k'; }
+      if (m.by === myId) { hitT = 0.4; hmEl.className = 'k'; fx(KILLC); }
       break;
     }
-    case 'say': subEl.innerHTML = `<b style="color:${SPC[m.s] || '#fff'}">${esc(m.s)}</b>${esc(m.x)}`; subEl.className = 'on'; subT = m.d; click(0.12); break;
+    case 'say': subEl.innerHTML = `<b style="color:${SPC[m.s] || '#fff'}">${esc(m.s)}</b>${esc(m.x)}`; subEl.className = 'on'; subT = m.d; click(0.12); voice(m.s, m.x); break;
     case 'obj': objS = m; objText(); break;
     case 'tr':
       trustV = m.v; $('trv').textContent = m.v; trEl.style.setProperty('--tr', m.v / 100);
+      if (m.dv > 0 && !/reprogramou/.test(m.x || '')) fx(CHIME); else if (m.dv < 0) fx(PZT, 1);
       if (m.dv) feed(`<i>${m.dv > 0 ? '+' : ''}${m.dv} confiança</i>${m.x ? ' · ' + esc(m.x) : ''}`);
       break;
-    case 'ch': chS = { q: m.q, a: m.a, b: m.b, t: m.s, n: 0 }; myVote = -1; chText(); chEl.className = 'on'; break;
+    case 'ch': chS = { q: m.q, a: m.a, b: m.b, t: m.s, n: 0 }; myVote = -1; chText(); chEl.className = 'on'; fx(CHOICE); break;
     case 'chv': if (chS) { chS.n = m.n; chText(); } break;
     case 'chr': chS = null; chEl.className = ''; feed(`Decisão do grupo: <b>${esc(m.x)}</b> <i>(${m.a} × ${m.b})</i>`); break;
     case 'pz':
       if (m.r) { pzSeq = []; objText(); break; }
       if (m.i >= 0 && m.i < NND) { PZF[m.i * 2] = F[TIME]; PZF[m.i * 2 + 1] = m.ok ?? -1; }
-      if (m.ok == null) { pzSeq.push(m.i + 1); click(0.5); } else if (!m.ok) ouch();
+      if (m.ok == null) { pzSeq.push(m.i + 1); fx(PZT, max(0, m.i)); } else if (!m.ok) ouch(); else fx(PZT, max(0, m.i));
       objText(); break;
     case 'emp': {
-      empAt = [m.p[0], m.p[1], m.p[2], F[TIME], m.c ?? 0.5];
-      const d = hypot(m.p[0] - F[CX], m.p[2] - F[CZ]); whoosh(min(1, 12 / (d + 6)), 0); break;
+      empAt = [m.p[0], m.p[1], m.p[2], F[TIME], m.c ?? 0.5, m.r || 15];
+      const d = hypot(m.p[0] - F[CX], m.p[2] - F[CZ]); fx(ZAP, min(1, 14 / (d + 6)), ((m.p[0] - F[CX]) * F[RX] + (m.p[2] - F[CZ]) * F[RZ]) / (d + 1)); break;
     }
     case 'chap':
       trustV = m.tr; $('trv').textContent = m.tr; trEl.style.setProperty('--tr', m.tr / 100); EN.clear(); pzSeq = [];
       $('tta').textContent = m.act; $('ttn').textContent = `${m.n + 1}. ${m.name}`;
-      if (!m.quiet) { ttlEl.className = 'on'; ttlT = 5; }
+      if (!m.quiet) { ttlEl.className = 'on'; ttlT = 5; fx(STING); fadeEl.className = ''; void fadeEl.offsetWidth; fadeEl.className = 'in'; }
+      drops = []; warns = [];
       if ($('cn').options[m.n]) $('cn').value = m.n;
       break;
     case 'end':
       $('fti').textContent = m.ti; $('fx').textContent = m.x; $('ftr').textContent = `Confiança final das IAs: ${m.tr}`;
       $('fim').className = 'on'; EN.clear(); document.exitPointerLock?.(); break;
     case 'feed': feed(m.x); break;
+    case 'pk':
+      if (m.k) { nades = NADES; ammoW = WPN.map((w) => w.mag); reloadT = 0; feed('<b>+ Suprimentos</b> <i>granadas e munição</i>'); }
+      else feed('<b>+30 vida</b>');
+      fx(PICK, m.k); hudText(); break;
+    case 'wr': { // an area attack is coming: a marker on the spot until it lands
+      warns.push({ x: m.p[0], y: m.p[1], z: m.p[2], r: m.r, end: F[TIME] + m.s }); if (warns.length > 8) warns.shift();
+      const d = hypot(m.p[0] - F[CX], m.p[2] - F[CZ]); if (d < m.r + 12) fx(CHARGE, 1.4, ((m.p[0] - F[CX]) * F[RX] + (m.p[2] - F[CZ]) * F[RZ]) / (d + 1));
+      break;
+    }
+    case 'clr': banner(m.x, ''); fx(CLEAR); break;
+    case 'boss2': banner('Fase 2', 'b2'); fx(ALARM); break;
+    case 'sum': summary(m); break;
     case 'hmq': sendHM(); break;
     case 'dbg': window.__step = m.s; break;
   }
@@ -94,10 +117,29 @@ function bolt(m) {
   BO[a + 8] = m.c ? 0.33 : m.k === 5 ? 0.8 : m.big ? 0.07 : 0.99; BO[a + 9] = sp;
   const d = hypot(ox - F[CX], oy - F[CY], oz - F[CZ]), v = min(1, 10 / (d + 5)), pan = ((ox - F[CX]) * F[RX] + (oz - F[CZ]) * F[RZ]) / (d + 1);
   if (m.big) whoosh(v * 0.7, pan); else bang(v * 0.4, pan);
-  if (m.v === myId && alive && m.d) {
-    const tx = F[CX] - ox, ty = F[CY] - 0.5 - oy, tz = F[CZ] - oz, tl = hypot(tx, ty, tz);
-    if (rayRock(ox, oy, oz, tx / tl, ty / tl, tz / tl, tl) >= tl - 0.8) setTimeout(() => { if (alive) send({ t: 'eh', d: m.d, k: m.k }); }, min(700, l / sp * 1000));
-  }
+  // it hurts only if, when it arrives, I am not mid-dodge and the rock does not stand between us (cover taken in time counts)
+  if (m.v === myId && alive && m.d) setTimeout(() => {
+    if (!alive) return;
+    if (iframeT > 0) { feed('<i>Esquivou</i>'); return; }
+    const tx = F[CX] - ox, ty = F[CY] - 0.5 - oy, tz = F[CZ] - oz, tl = hypot(tx, ty, tz) || 1;
+    if (rayRock(ox, oy, oz, tx / tl, ty / tl, tz / tl, tl) >= tl - 0.8) { send({ t: 'eh', d: m.d, k: m.k }); dmgDir(ox, oz); }
+  }, min(700, l / sp * 1000));
+}
+
+// a red arc on the screen edge toward whoever hit me
+function dmgDir(x, z) {
+  const dx = x - F[CX], dz = z - F[CZ], a = atan2(dx * F[RX] + dz * F[RZ], dx * F[FX] + dz * F[FZ]), el = dmgA[dmgN++ % 4];
+  el.style.setProperty('--a', a.toFixed(3) + 'rad'); el.className = ''; void el.offsetWidth; el.className = 'on';
+}
+function banner(x, cls) { clrEl.textContent = x; clrEl.className = ''; void clrEl.offsetWidth; clrEl.className = 'on ' + cls; clrT = 2.6; }
+// the end-of-chapter card: time, trust gained or lost, and each player's kills, weak-spot kills and falls
+function summary(m) {
+  const mm = (m.s / 60) | 0, ss = String(m.s % 60).padStart(2, '0'), dt = m.tr - m.tr0, l = m.l.slice().sort((a, b) => b[1] + b[2] * 0.5 - b[3] * 2 - (a[1] + a[2] * 0.5 - a[3] * 2));
+  sumEl.innerHTML = `<small>${esc(m.act)} · capítulo concluído</small><h3>${esc(m.name)}</h3>` +
+    `<p class=st><span>Tempo<b>${mm}:${ss}</b></span><span>Confiança<b>${m.tr0} → ${m.tr} <em class=${dt >= 0 ? 'up' : 'dn'}>${dt >= 0 ? '+' : ''}${dt}</em></b></span></p>` +
+    `<table><tr><th>Jogador</th><th>Abates</th><th>Críticos</th><th>Quedas</th></tr>` +
+    l.map((r, i) => `<tr${r[0] === myName ? ' class=me' : ''}><td>${i === 0 && l.length > 1 ? '★ ' : ''}${esc(r[0])}</td><td>${r[1]}</td><td>${r[2]}</td><td>${r[3]}</td></tr>`).join('') + '</table>';
+  sumEl.className = 'on'; sumT = 9;
 }
 
 // ---------------------------------------------------------------- my shots against the enemies
@@ -108,7 +150,11 @@ function enemyRay(ox, oy, oz, dx, dy, dz, tmax) {
     if (K.fly) {
       const wx = e.x - ox, wy = e.y - oy, wz = e.z - oz, tc = wx * dx + wy * dy + wz * dz; if (tc < 0) continue;
       const d2 = wx * wx + wy * wy + wz * wz - tc * tc; if (d2 > K.r * K.r) continue;
-      const th = tc - sqrt(K.r * K.r - d2); if (th < tmax && (!best || th < best[0])) best = [th, e.id, 0];
+      const th = tc - sqrt(K.r * K.r - d2); if (!(th < tmax && (!best || th < best[0]))) continue;
+      // the glowing eye is the weak spot
+      const f = K.mis ? K.mis * 0.3 : K.body * 0.8, qx = e.x + sin(e.yaw) * f - ox, qy = e.y + (K.body ? K.body * 0.12 : 0.05) - oy, qz = e.z - cos(e.yaw) * f - oz;
+      const qc = qx * dx + qy * dy + qz * dz, re = max(K.eye * 1.5, 0.22), q2 = qx * qx + qy * qy + qz * qz - qc * qc;
+      best = [th, e.id, q2 < re * re && qc > 0 && qc - sqrt(re * re - q2) < th + K.r * 0.6 ? 1 : 0];
     } else {
       const fy = e.y - (e.st === 3 ? 0.5 : 0), hb = rayCap(ox, oy, oz, dx, dy, dz, e.x, fy + 1.62, fy + 1.76, e.z, 0.2), bb = rayCap(ox, oy, oz, dx, dy, dz, e.x, fy + 0.3, fy + 1.45, e.z, 0.42);
       if (hb >= 0 && hb < tmax && (!best || hb < best[0])) best = [hb, e.id, 1];
@@ -165,6 +211,7 @@ function markers() {
     if (el.textContent !== txt) el.textContent = txt;
   };
   const dist = (x, z) => hypot(x - F[CX], z - F[CZ]) | 0;
+  for (const w of warns) if (w.end > F[TIME] && dist(w.x, w.z) < w.r + 30) mark(w.x, w.y + 0.6, w.z, `⚠ ${dist(w.x, w.z)} m`, dist(w.x, w.z) < w.r ? 'wr in' : 'wr');
   if (objS && objS.x) {
     if (objS.mk) mark(objS.mk[0], objS.mk[1] + 2, objS.mk[2], `◆ ${dist(objS.mk[0], objS.mk[2])} m`, 'ob');
     if (objS.n) objS.n.forEach((n, j) => { if (n[3] !== 2) mark(n[0], n[1] + 2.2, n[2], objS.nk === 2 ? `${j + 1}` : `◇ ${dist(n[0], n[2])} m`, 'ob'); });
@@ -173,7 +220,10 @@ function markers() {
     if (e.k === 6) mark(e.x, e.y + 2.1, e.z, 'Iara Voss', '');
     else if (e.st === 3) mark(e.x, e.y + 1.8, e.z, 'Rendido', '');
     else if (roleV === 3 && e.st === 0 && hypot(e.x - F[CX], e.z - F[CZ]) < 140) mark(e.x, e.y + (EKC[e.k].fly ? EKC[e.k].r + 0.6 : 2.1), e.z, '▼', 'en');
+    // a health bar over what I have just hit (bosses have theirs at the top)
+    if (e.st === 0 && e.hT && F[TIME] - e.hT < 3 && e.k !== 3 && e.k !== 5) { const n = i; mark(e.x, e.y + (EKC[e.k].fly ? EKC[e.k].r + 0.35 : 2.25), e.z, '', 'hpb'); if (i > n) marks[n].style.setProperty('--v', e.hp / 100); }
   }
+  for (const d of drops) if (dist(d[2], d[4]) < 45) mark(d[2], d[3] + 0.7, d[4], d[1] ? '✚ Suprimentos' : '✚ Vida', d[1] ? 'dp' : 'dp hl');
   for (; i < marks.length; i++) if (!marks[i].hidden) marks[i].hidden = true;
 }
 function interactPrompt() {
@@ -200,8 +250,11 @@ function campTick(dt) {
   if (empT > 0) empT -= dt;
   if (subT > 0 && (subT -= dt) <= 0) subEl.className = '';
   if (ttlT > 0 && (ttlT -= dt) <= 0) ttlEl.className = '';
+  if (clrT > 0 && (clrT -= dt) <= 0) clrEl.className = '';
+  if (sumT > 0 && (sumT -= dt) <= 0) sumEl.className = '';
+  if (warns.length && warns[0].end < F[TIME] - 0.2) warns = warns.filter((w) => w.end > F[TIME] - 0.2);
   if (chS) { chS.t -= dt; if ((chTick -= dt) < 0) { chTick = 0.25; chText(); } }
-  const ea = F[TIME] - empAt[3], near = hypot(empAt[0] - F[CX], empAt[1] - F[CY], empAt[2] - F[CZ]) < 16;
+  const ea = F[TIME] - empAt[3], near = hypot(empAt[0] - F[CX], empAt[1] - F[CY], empAt[2] - F[CZ]) < empAt[5] + 1;
   hudEl.style.setProperty('--emp', ea < 0.6 && near && empAt[4] === 0.5 ? ((0.6 - ea) * 0.7).toFixed(3) : 0);
   let boss = null; for (const e of EN.values()) if ((e.k === 3 || e.k === 5) && e.st === 0) boss = e;
   if (boss) { if (bbEl.className !== 'on') bbEl.className = 'on'; $('bn').textContent = ENAME[boss.k]; bbEl.style.setProperty('--b', boss.hp / 100); } else if (bbEl.className) bbEl.className = '';
@@ -223,7 +276,8 @@ function campPut(t) {
     let ex, ey, ez, es;
     if (K.fly) { const f = K.mis ? K.mis * 0.3 : K.body * 0.8; ex = e.x + fx * f; ey = y + (K.body ? K.body * 0.12 : 0.05); ez = e.z + fz * f; es = K.eye; }
     else { ex = e.x + fx * 0.14; ey = e.y + 1.66 - kneel; ez = e.z + fz * 0.14; es = e.k === 6 ? 0 : 0.05; }
-    let o = put(CB + NEN * 3 + j, ex, ey, ez, es * (e.st === 1 ? 0.75 + 0.25 * sin(t * 30) : 1), 13, hue); DYN[o + 10] = e.st === 1 ? 1 : 2.2;
+    const ch = e.chg && e.st === 0; // charging a shot: the eye swells and burns brighter
+    let o = put(CB + NEN * 3 + j, ex, ey, ez, es * (e.st === 1 ? 0.75 + 0.25 * sin(t * 30) : ch ? 1.7 + 0.25 * sin(t * 38) : 1), 13, ch ? 0.04 : hue); DYN[o + 10] = e.st === 1 ? 1 : ch ? 5.5 : 2.2;
     if (e.k === 4 && e.st !== 3) qyp(put(CB + NEN * 4 + j, e.x + cw * 0.12 + sy * 0.38, e.y + 1.3, e.z + sy * 0.12 - cw * 0.38, 1, 7, 0), e.yaw, 0); else hideI(CB + NEN * 4 + j);
     if (K.gun) qyp(put(CB + NEN * 5 + j, e.x + fx * K.body * 0.25, y - K.body * 0.72, e.z + fz * K.body * 0.25, K.gun, 7, 0), e.yaw, 0); else hideI(CB + NEN * 5 + j);
     j++;
@@ -259,13 +313,18 @@ function campPut(t) {
     const sy = p ? sin(p.yaw) : 0, cw = p ? cos(p.yaw) : 0;
     o = put(EC0 + 1 + s, p ? p.x + cw * 0.45 : 0, p ? p.y + 0.25 + sin(t * 2 + s) * 0.06 : 0, p ? p.z + sy * 0.45 : 0, on ? 0.09 : 0, 13, 0.5); DYN[o + 10] = 2;
   }
-  // the EMP pulse: a sphere of light that swells to its 15 m reach
+  // the EMP pulse: a sphere of light that swells to its reach (15 m; 28 m in the desert, where drones keep their distance)
   const ea = t - empAt[3];
-  o = put(EC0 + MAXP + 1, empAt[0], empAt[1], empAt[2], ea < 0.45 ? 15 * ea / 0.45 : 0, 13, empAt[4]); DYN[o + 10] = 0.5 * (1 - ea / 0.45);
+  o = put(EC0 + MAXP + 1, empAt[0], empAt[1], empAt[2], ea < 0.45 ? empAt[5] * ea / 0.45 : 0, 13, empAt[4]); DYN[o + 10] = 0.5 * (1 - ea / 0.45);
+  // supplies dropped by fallen enemies: green for health, amber for grenades and ammo, bobbing and pulsing
+  for (let i = 0; i < NDR; i++) {
+    const d = drops[i];
+    o = put(DR0 + i, d ? d[2] : 0, d ? d[3] + 0.25 + sin(t * 3 + i) * 0.12 : 0, d ? d[4] : 0, d ? 0.26 + 0.04 * sin(t * 6 + i) : 0, 13, d && d[1] ? 0.1 : 0.33); DYN[o + 10] = 3;
+  }
 }
 function campDraw(dr) {
   dr(BALL, NEN, CB); dr(AVA, NEN, CB + NEN); dr(MISM, NEN, CB + NEN * 2); dr(BALL, NEN, CB + NEN * 3); dr(GUNM, NEN, CB + NEN * 4); dr(LAUN, NEN, CB + NEN * 5);
-  dr(BALL, NND * 2, ND0); dr(TRC, NND, ND0 + NND * 2); dr(TRC, NBO, BO0); dr(BALL, MAXP + 2, EC0);
+  dr(BALL, NND * 2, ND0); dr(TRC, NND, ND0 + NND * 2); dr(TRC, NBO, BO0); dr(BALL, MAXP + 2, EC0); dr(BALL, NDR, DR0);
 }
 
 // ---------------------------------------------------------------- menu: mode, role, chapter
