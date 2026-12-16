@@ -1,0 +1,19 @@
+{
+  "name": "miragem",
+  "private": true,
+  "description": "A procedural desert world with LAN multiplayer, rendered with WebGPU",
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "build:readable": "node build.mjs --readable",
+    "build:dev": "node build.mjs --dev",
+    "start": "node server.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
+  },
+  "dependencies": {
+    "selfsigned": "^5.5.0",
+    "ws": "^8.23.2"
+  }
+}

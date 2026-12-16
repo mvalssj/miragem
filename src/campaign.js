@@ -1,0 +1,303 @@
+// ============================================================================
+// Nova Aurora: the co-op campaign, client side. The server runs the story and the enemies (campaign.mjs, story.mjs);
+// this draws them, shows objectives, subtitles, trust, choices and endings, and sends hits, EMP pulses and votes.
+// ============================================================================
+// enemy looks: hit radius, flying, hull size, eye size, cannon size, missile-shaped body
+const EKC = [
+  { r: 0.6, fly: 1, body: 0.42, eye: 0.15 },
+  { r: 1.2, fly: 1, body: 1, eye: 0.3, gun: 2.2 },
+  { r: 0.9, fly: 1, mis: 3.2, eye: 0.17 },
+  { r: 3.7, fly: 1, body: 3.6, eye: 1.05, gun: 6.5 },
+  { r: 0.45 },
+  { r: 3.1, fly: 1, body: 2.7, eye: 1.25, gun: 4.5 },
+  { r: 0.45, npc: 1 },
+];
+const ENAME = ['Enxame', 'Sentinela', 'Rastreador', 'Colosso', 'Desligador', 'Eco Corrompido', 'Iara Voss'];
+const SPC = { ECO: '#6fe3ff', SOL: '#ffcf5a', 'MARÉ': '#5aa8ff', 'MEMÓRIA': '#c58bff', VOSS: '#ff6b5a', 'RÁDIO': '#c9c9c9' };
+const ROLE_TXT = [
+  'Técnico: religa nós e reprograma drones 2× mais rápido; EMP recarrega em 10 s.',
+  'Sentinela: 150 de vida, recebe 20% menos dano e causa 25% mais.',
+  'Intérprete: as IAs ganham confiança 50% mais rápido; você lê a sequência dos enigmas.',
+  'Batedor: 15% mais rápido e enxerga os inimigos através das rochas.',
+];
+const EN = new Map();
+const BO = new Float64Array(NBO * 10); let nBo = 0; // bolts: origin, direction, length, start time, hue, speed
+const PZF = new Float64Array(NND * 2).fill(-9);     // puzzle flashes per node: start time, result (-1 shown, 0 wrong, 1 right)
+let roleV = 0, trustV = 50, objS = null, empT = 0, subT = 0, ttlT = 0, chS = null, myVote = -1, pzSeq = [], empAt = [0, 0, 0, -9, 0.5];
+try { roleV = clamp(+localStorage.miragemRole || 0, 0, 3) | 0; } catch {}
+const subEl = $('sub'), obEl = $('ob'), trEl = $('trb'), prEl = $('pr'), chEl = $('chc'), bbEl = $('bb'), ttlEl = $('ttl'), mkEl = $('mk');
+const marks = Array.from({ length: 28 }, () => mkEl.appendChild(document.createElement('p')));
+if (CAMP) { $('m').classList.add('camp'); hudEl.classList.add('camp'); bDive.textContent = 'Iniciar campanha'; }
+
+// ---------------------------------------------------------------- messages from the server
+function campMsg(m) {
+  switch (m.t) {
+    case 'en': {
+      const seen = new Set();
+      for (const r of m.l) {
+        seen.add(r[0]); let e = EN.get(r[0]);
+        if (!e) { e = { id: r[0], k: r[1], x: r[2], y: r[3], z: r[4], yaw: r[5] }; EN.set(r[0], e); }
+        e.tx = r[2]; e.ty = r[3]; e.tz = r[4]; e.tyaw = r[5]; e.hp = r[6]; e.st = r[7]; e.cv = r[8];
+      }
+      for (const id of EN.keys()) if (!seen.has(id)) EN.delete(id);
+      break;
+    }
+    case 'ef': bolt(m); break;
+    case 'ek': {
+      EN.delete(m.id);
+      if (m.p && m.k !== 4) blast(m.p[0], m.p[1], m.p[2]);
+      if (m.by === myId) { hitT = 0.4; hmEl.className = 'k'; }
+      break;
+    }
+    case 'say': subEl.innerHTML = `<b style="color:${SPC[m.s] || '#fff'}">${esc(m.s)}</b>${esc(m.x)}`; subEl.className = 'on'; subT = m.d; click(0.12); break;
+    case 'obj': objS = m; objText(); break;
+    case 'tr':
+      trustV = m.v; $('trv').textContent = m.v; trEl.style.setProperty('--tr', m.v / 100);
+      if (m.dv) feed(`<i>${m.dv > 0 ? '+' : ''}${m.dv} confiança</i>${m.x ? ' · ' + esc(m.x) : ''}`);
+      break;
+    case 'ch': chS = { q: m.q, a: m.a, b: m.b, t: m.s, n: 0 }; myVote = -1; chText(); chEl.className = 'on'; break;
+    case 'chv': if (chS) { chS.n = m.n; chText(); } break;
+    case 'chr': chS = null; chEl.className = ''; feed(`Decisão do grupo: <b>${esc(m.x)}</b> <i>(${m.a} × ${m.b})</i>`); break;
+    case 'pz':
+      if (m.r) { pzSeq = []; objText(); break; }
+      if (m.i >= 0 && m.i < NND) { PZF[m.i * 2] = F[TIME]; PZF[m.i * 2 + 1] = m.ok ?? -1; }
+      if (m.ok == null) { pzSeq.push(m.i + 1); click(0.5); } else if (!m.ok) ouch();
+      objText(); break;
+    case 'emp': {
+      empAt = [m.p[0], m.p[1], m.p[2], F[TIME], m.c ?? 0.5];
+      const d = hypot(m.p[0] - F[CX], m.p[2] - F[CZ]); whoosh(min(1, 12 / (d + 6)), 0); break;
+    }
+    case 'chap':
+      trustV = m.tr; $('trv').textContent = m.tr; trEl.style.setProperty('--tr', m.tr / 100); EN.clear(); pzSeq = [];
+      $('tta').textContent = m.act; $('ttn').textContent = `${m.n + 1}. ${m.name}`;
+      if (!m.quiet) { ttlEl.className = 'on'; ttlT = 5; }
+      if ($('cn').options[m.n]) $('cn').value = m.n;
+      break;
+    case 'end':
+      $('fti').textContent = m.ti; $('fx').textContent = m.x; $('ftr').textContent = `Confiança final das IAs: ${m.tr}`;
+      $('fim').className = 'on'; EN.clear(); document.exitPointerLock?.(); break;
+    case 'feed': feed(m.x); break;
+    case 'hmq': sendHM(); break;
+    case 'dbg': window.__step = m.s; break;
+  }
+}
+// the terrain for the server's enemies: the lowest ground every 2 m (decimetres)
+function sendHM() {
+  const G = 161, low = [];
+  for (let iz = 0; iz < G; iz++) for (let ix = 0; ix < G; ix++) { const f = Wd.floorsAt(-160 + ix * 2, -160 + iz * 2); low.push(f.length ? round(f[f.length - 2] * 10) : -450); }
+  send({ t: 'hm', m: MAP, low });
+}
+// an enemy (or ally) bolt; one aimed at me hurts only if the rock does not stop it
+function bolt(m) {
+  const [ox, oy, oz] = m.o, dx = m.e[0] - ox, dy = m.e[1] - oy, dz = m.e[2] - oz, l = hypot(dx, dy, dz) || 1, a = (nBo++ % NBO) * 10, sp = m.big ? 34 : 70;
+  BO[a] = ox; BO[a + 1] = oy; BO[a + 2] = oz; BO[a + 3] = dx / l; BO[a + 4] = dy / l; BO[a + 5] = dz / l; BO[a + 6] = l; BO[a + 7] = F[TIME];
+  BO[a + 8] = m.c ? 0.33 : m.k === 5 ? 0.8 : m.big ? 0.07 : 0.99; BO[a + 9] = sp;
+  const d = hypot(ox - F[CX], oy - F[CY], oz - F[CZ]), v = min(1, 10 / (d + 5)), pan = ((ox - F[CX]) * F[RX] + (oz - F[CZ]) * F[RZ]) / (d + 1);
+  if (m.big) whoosh(v * 0.7, pan); else bang(v * 0.4, pan);
+  if (m.v === myId && alive && m.d) {
+    const tx = F[CX] - ox, ty = F[CY] - 0.5 - oy, tz = F[CZ] - oz, tl = hypot(tx, ty, tz);
+    if (rayRock(ox, oy, oz, tx / tl, ty / tl, tz / tl, tl) >= tl - 0.8) setTimeout(() => { if (alive) send({ t: 'eh', d: m.d, k: m.k }); }, min(700, l / sp * 1000));
+  }
+}
+
+// ---------------------------------------------------------------- my shots against the enemies
+function enemyRay(ox, oy, oz, dx, dy, dz, tmax) {
+  let best = null;
+  for (const e of EN.values()) {
+    const K = EKC[e.k]; if (K.npc || e.st === 2) continue;
+    if (K.fly) {
+      const wx = e.x - ox, wy = e.y - oy, wz = e.z - oz, tc = wx * dx + wy * dy + wz * dz; if (tc < 0) continue;
+      const d2 = wx * wx + wy * wy + wz * wz - tc * tc; if (d2 > K.r * K.r) continue;
+      const th = tc - sqrt(K.r * K.r - d2); if (th < tmax && (!best || th < best[0])) best = [th, e.id, 0];
+    } else {
+      const fy = e.y - (e.st === 3 ? 0.5 : 0), hb = rayCap(ox, oy, oz, dx, dy, dz, e.x, fy + 1.62, fy + 1.76, e.z, 0.2), bb = rayCap(ox, oy, oz, dx, dy, dz, e.x, fy + 0.3, fy + 1.45, e.z, 0.42);
+      if (hb >= 0 && hb < tmax && (!best || hb < best[0])) best = [hb, e.id, 1];
+      if (bb >= 0 && bb < tmax && (!best || bb < best[0])) best = [bb, e.id, 0];
+    }
+  }
+  return best;
+}
+function enemyNear(x, y, z) {
+  for (const e of EN.values()) {
+    const K = EKC[e.k]; if (K.npc || e.st === 2) continue;
+    if (K.fly ? hypot(x - e.x, y - e.y, z - e.z) < K.r + 0.5 : hypot(x - e.x, z - e.z) < 0.9 && y > e.y - 0.2 && y < e.y + 2) return true;
+  }
+  return false;
+}
+function campEmp() {
+  if (!CAMP || !online || !alive) return;
+  if (empT > 0) { click(0.2); return; }
+  send({ t: 'emp' }); empT = roleV === 0 ? 10 : 18; hudText();
+}
+// 1 / 2 vote while a choice is open (otherwise they pick weapons)
+function campKey(i) {
+  if (!CAMP || !chS || i > 1) return false;
+  myVote = i; send({ t: 'vote', c: i }); chText(); click(0.4); return true;
+}
+
+// ---------------------------------------------------------------- HUD
+function objText() {
+  if (!objS) return;
+  let sub = objS.sub || '';
+  if (roleV === 2 && objS.nk === 2 && pzSeq.length) sub += ` · Intérprete: ${pzSeq.join(' → ')}`;
+  const h = objS.x ? `<b>${esc(objS.x)}</b><small>${esc(sub)}</small>` : '';
+  if (obEl.innerHTML !== h) obEl.innerHTML = h;
+}
+function chText() {
+  if (!chS) return;
+  $('chq').textContent = chS.q;
+  $('cha').innerHTML = `<b>1</b>${esc(chS.a)}`; $('chb').innerHTML = `<b>2</b>${esc(chS.b)}`;
+  $('cha').className = myVote === 0 ? 'me' : ''; $('chb').className = myVote === 1 ? 'me' : '';
+  $('cht').textContent = `${max(0, Math.ceil(chS.t))} s · ${chS.n} voto(s)${myVote < 0 ? ' · aperte 1 ou 2' : ''}`;
+}
+// world point to screen pixels, or null when behind the camera / off screen
+function proj(x, y, z) {
+  const m = UB, cw = m[3] * x + m[7] * y + m[11] * z + m[15]; if (cw < 0.1) return null;
+  const w = canvas.clientWidth, h = canvas.clientHeight, sx = ((m[0] * x + m[4] * y + m[8] * z + m[12]) / cw * 0.5 + 0.5) * w, sy = (0.5 - (m[1] * x + m[5] * y + m[9] * z + m[13]) / cw * 0.5) * h;
+  return sx > -40 && sx < w + 40 && sy > -20 && sy < h + 20 ? [sx, sy] : null;
+}
+function markers() {
+  let i = 0;
+  const mark = (x, y, z, txt, cls) => {
+    if (i >= marks.length) return; const s = proj(x, y, z); if (!s) return;
+    const el = marks[i++]; el.hidden = false; el.className = cls;
+    el.style.transform = `translate(${s[0] | 0}px,${s[1] | 0}px) translate(-50%,-100%)`;
+    if (el.textContent !== txt) el.textContent = txt;
+  };
+  const dist = (x, z) => hypot(x - F[CX], z - F[CZ]) | 0;
+  if (objS && objS.x) {
+    if (objS.mk) mark(objS.mk[0], objS.mk[1] + 2, objS.mk[2], `◆ ${dist(objS.mk[0], objS.mk[2])} m`, 'ob');
+    if (objS.n) objS.n.forEach((n, j) => { if (n[3] !== 2) mark(n[0], n[1] + 2.2, n[2], objS.nk === 2 ? `${j + 1}` : `◇ ${dist(n[0], n[2])} m`, 'ob'); });
+  }
+  for (const e of EN.values()) {
+    if (e.k === 6) mark(e.x, e.y + 2.1, e.z, 'Iara Voss', '');
+    else if (e.st === 3) mark(e.x, e.y + 1.8, e.z, 'Rendido', '');
+    else if (roleV === 3 && e.st === 0 && hypot(e.x - F[CX], e.z - F[CZ]) < 140) mark(e.x, e.y + (EKC[e.k].fly ? EKC[e.k].r + 0.6 : 2.1), e.z, '▼', 'en');
+  }
+  for (; i < marks.length; i++) if (!marks[i].hidden) marks[i].hidden = true;
+}
+function interactPrompt() {
+  let t = '', p = -1;
+  if (alive && walk) {
+    let bd = 3.8, be = null;
+    for (const e of EN.values()) {
+      const K = EKC[e.k], d = hypot(e.x - F[CX], e.z - F[CZ]);
+      if (d < bd && abs(e.y + (K.fly ? 0 : 1) - (F[CY] - 0.6)) < 4 && ((e.st === 1 && K.fly && e.k !== 3 && e.k !== 5) || e.st === 3)) { bd = d; be = e; }
+    }
+    if (be) { t = be.st === 3 ? 'Poupar o Desligador' : `Reprogramar ${ENAME[be.k]}`; if (be.st === 1) p = be.cv || 0; }
+    else if (objS && objS.n && objS.x) for (const n of objS.n) if (n[3] !== 2 && hypot(n[0] - F[CX], n[2] - F[CZ]) < 4 && abs(F[CY] - 1.6 - n[1]) < 5) { t = ['', 'Religar nó', 'Ativar pilar', 'Segurar terminal'][objS.nk]; if (objS.nk === 1) p = n[5] * 100; break; }
+  }
+  const h = t ? `<b>E</b>${t}${p >= 0 ? `<i style="--p:${p | 0}%"></i>` : ''}` : '';
+  if (prEl.innerHTML !== h) prEl.innerHTML = h;
+}
+let chTick = 0;
+function campTick(dt) {
+  const k = 1 - exp(-dt * 8);
+  for (const e of EN.values()) {
+    e.x += (e.tx - e.x) * k; e.y += (e.ty - e.y) * k; e.z += (e.tz - e.z) * k;
+    let dy = e.tyaw - e.yaw; dy -= floor((dy + PI) / TAU) * TAU; e.yaw += dy * k;
+  }
+  if (empT > 0) empT -= dt;
+  if (subT > 0 && (subT -= dt) <= 0) subEl.className = '';
+  if (ttlT > 0 && (ttlT -= dt) <= 0) ttlEl.className = '';
+  if (chS) { chS.t -= dt; if ((chTick -= dt) < 0) { chTick = 0.25; chText(); } }
+  const ea = F[TIME] - empAt[3], near = hypot(empAt[0] - F[CX], empAt[1] - F[CY], empAt[2] - F[CZ]) < 16;
+  hudEl.style.setProperty('--emp', ea < 0.6 && near && empAt[4] === 0.5 ? ((0.6 - ea) * 0.7).toFixed(3) : 0);
+  let boss = null; for (const e of EN.values()) if ((e.k === 3 || e.k === 5) && e.st === 0) boss = e;
+  if (boss) { if (bbEl.className !== 'on') bbEl.className = 'on'; $('bn').textContent = ENAME[boss.k]; bbEl.style.setProperty('--b', boss.hp / 100); } else if (bbEl.className) bbEl.className = '';
+  interactPrompt(); markers();
+}
+
+// ---------------------------------------------------------------- drawing: enemies, nodes and light pillars, bolts, ECO
+const hideI = (i) => put(i, 0, 0, 0, 0, 7, 0);
+function campPut(t) {
+  let j = 0;
+  for (const e of EN.values()) {
+    if (j >= NEN) break;
+    const K = EKC[e.k], fx = sin(e.yaw), fz = -cos(e.yaw), sy = sin(e.yaw), cw = cos(e.yaw);
+    const hue = e.st === 2 ? 0.33 : e.st === 1 ? ((t * 5) % 1 < 0.5 ? 0.16 : 0.02) : e.st === 3 ? 0.15 : e.k === 5 ? 0.8 : 0.99;
+    const y = e.y + (K.fly ? sin(t * 2.1 + e.id) * 0.15 : 0), kneel = e.st === 3 ? 0.5 : 0;
+    if (K.body) qyp(put(CB + j, e.x, y, e.z, K.body, 14, e.st === 2 ? 0.75 : e.k === 5 ? 0.35 : 0.12), e.yaw + t * (e.st === 1 ? 3 : 0), e.st === 1 ? 0.4 : 0); else hideI(CB + j);
+    if (!K.fly) qyp(put(CB + NEN + j, e.x, e.y - kneel, e.z, 1, 8, e.k === 6 ? 0.05 : 0.95), e.yaw, 0); else hideI(CB + NEN + j);
+    if (K.mis) qyp(put(CB + NEN * 2 + j, e.x, y, e.z, K.mis, 14, e.st === 2 ? 0.75 : 0.12), e.yaw, 0); else hideI(CB + NEN * 2 + j);
+    let ex, ey, ez, es;
+    if (K.fly) { const f = K.mis ? K.mis * 0.3 : K.body * 0.8; ex = e.x + fx * f; ey = y + (K.body ? K.body * 0.12 : 0.05); ez = e.z + fz * f; es = K.eye; }
+    else { ex = e.x + fx * 0.14; ey = e.y + 1.66 - kneel; ez = e.z + fz * 0.14; es = e.k === 6 ? 0 : 0.05; }
+    let o = put(CB + NEN * 3 + j, ex, ey, ez, es * (e.st === 1 ? 0.75 + 0.25 * sin(t * 30) : 1), 13, hue); DYN[o + 10] = e.st === 1 ? 1 : 2.2;
+    if (e.k === 4 && e.st !== 3) qyp(put(CB + NEN * 4 + j, e.x + cw * 0.12 + sy * 0.38, e.y + 1.3, e.z + sy * 0.12 - cw * 0.38, 1, 7, 0), e.yaw, 0); else hideI(CB + NEN * 4 + j);
+    if (K.gun) qyp(put(CB + NEN * 5 + j, e.x + fx * K.body * 0.25, y - K.body * 0.72, e.z + fz * K.body * 0.25, K.gun, 7, 0), e.yaw, 0); else hideI(CB + NEN * 5 + j);
+    j++;
+  }
+  for (; j < NEN; j++) for (let s = 0; s < 6; s++) hideI(CB + s * NEN + j);
+  // objective nodes: a relay housing with a glowing core; restored ones send a pillar of light into the sky
+  const N = [];
+  if (objS) {
+    if (objS.n && objS.x) objS.n.forEach((n, j2) => N.push({ x: n[0], y: n[1], z: n[2], st: n[3], h: n[4], pr: n[5], f: j2 }));
+    for (const l of objS.l || []) N.push({ x: l[0], y: l[1], z: l[2], st: 2, h: l[3], pr: 1, f: -1 });
+  }
+  for (let i = 0; i < NND; i++) {
+    const n = N[i];
+    if (!n) { hideI(ND0 + i); hideI(ND0 + NND + i); hideI(ND0 + NND * 2 + i); continue; }
+    qyp(put(ND0 + i, n.x, n.y + 0.3, n.z, 0.62, 14, 0.5), i * 1.3, 0);
+    const fa = n.f >= 0 ? t - PZF[n.f * 2] : 9, fl = fa < 0.7, ok = n.f >= 0 ? PZF[n.f * 2 + 1] : -1, act = n.st === 3, lit = n.st === 2;
+    const hue = fl ? (ok === 0 ? 0.99 : ok === 1 ? 0.33 : n.h) : n.h;
+    o = put(ND0 + NND + i, n.x, n.y + 1.35 + sin(t * 1.3 + i) * 0.08, n.z, 0.24 + (fl ? 0.3 * (1 - fa / 0.7) : 0) + (act ? 0.05 * sin(t * 14) : 0), 13, hue);
+    DYN[o + 10] = fl ? 4 : lit ? 3 : act ? 1 + n.pr * 2.5 : 0.35;
+    if (lit) { o = put(ND0 + NND * 2 + i, n.x, n.y + 45, n.z, 80, 13, n.h); qyp(o, 0, PI / 2); DYN[o + 10] = 0.22; } else hideI(ND0 + NND * 2 + i);
+  }
+  // bolts: a glowing streak flying along each enemy (red) or ally (green) shot
+  for (let i = 0; i < NBO; i++) {
+    const a = i * 10, s = (t - BO[a + 7]) * BO[a + 9], L = BO[a + 6], big = BO[a + 9] < 50, len = big ? 3 : 4, vis = L > 0 && s > 0 && s - len < L, d = min(s, L) - len / 2;
+    o = put(BO0 + i, BO[a] + BO[a + 3] * d, BO[a + 1] + BO[a + 4] * d, BO[a + 2] + BO[a + 5] * d, vis ? (big ? 7 : 4) : 0, 13, BO[a + 8]);
+    DYN[o + 10] = 2.5; qyp(o, atan2(BO[a + 3], -BO[a + 5]), Math.asin(clamp(BO[a + 4], -1, 1)));
+  }
+  // ECO: a small cyan light hovering at my shoulder and at every teammate's (gone if ECO was handed over)
+  const eco = !objS || objS.eco;
+  o = put(EC0, F[CX] + F[RX] * 0.62 + F[FX] * 0.9, F[CY] + 0.28 + sin(t * 2) * 0.03, F[CZ] + F[RZ] * 0.62 + F[FZ] * 0.9, eco && alive && walk ? 0.016 : 0, 13, 0.5); DYN[o + 10] = 2;
+  for (let s = 0; s < MAXP; s++) {
+    const p = slots[s] >= 0 ? players.get(slots[s]) : null, on = eco && p && p.alive;
+    const sy = p ? sin(p.yaw) : 0, cw = p ? cos(p.yaw) : 0;
+    o = put(EC0 + 1 + s, p ? p.x + cw * 0.45 : 0, p ? p.y + 0.25 + sin(t * 2 + s) * 0.06 : 0, p ? p.z + sy * 0.45 : 0, on ? 0.09 : 0, 13, 0.5); DYN[o + 10] = 2;
+  }
+  // the EMP pulse: a sphere of light that swells to its 15 m reach
+  const ea = t - empAt[3];
+  o = put(EC0 + MAXP + 1, empAt[0], empAt[1], empAt[2], ea < 0.45 ? 15 * ea / 0.45 : 0, 13, empAt[4]); DYN[o + 10] = 0.5 * (1 - ea / 0.45);
+}
+function campDraw(dr) {
+  dr(BALL, NEN, CB); dr(AVA, NEN, CB + NEN); dr(MISM, NEN, CB + NEN * 2); dr(BALL, NEN, CB + NEN * 3); dr(GUNM, NEN, CB + NEN * 4); dr(LAUN, NEN, CB + NEN * 5);
+  dr(BALL, NND * 2, ND0); dr(TRC, NND, ND0 + NND * 2); dr(TRC, NBO, BO0); dr(BALL, MAXP + 2, EC0);
+}
+
+// ---------------------------------------------------------------- menu: mode, role, chapter
+// actions before joining open a short connection just to tell the server
+function menuSend(m, reload) {
+  if (online) { send(m); return; }
+  if (!/^https?:$/.test(location.protocol)) return;
+  const t = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws');
+  t.onopen = () => { t.send(JSON.stringify(m)); setTimeout(() => { t.close(); if (reload) location.reload(); }, 500); };
+}
+if (!SRVI) $('md').hidden = true; // opened as a file: no server, no campaign
+$('md').querySelectorAll('button').forEach((b, i) => { if (i === MODE) b.className = 'on'; else b.onclick = () => menuSend({ t: 'mode', m: i }, true); });
+const rlB = $('rl').querySelectorAll('button');
+function setRole(i) {
+  roleV = i; keep('miragemRole', i); rlB.forEach((b, j) => { b.className = j === i ? 'on' : ''; }); $('rd').textContent = ROLE_TXT[i];
+  if (online) send({ t: 'role', r: i });
+}
+rlB.forEach((b, i) => { b.onclick = () => setRole(i); }); setRole(roleV);
+if (SRVI && SRVI.chs) {
+  const sel = $('cn');
+  SRVI.chs.forEach((n, i) => { const op = document.createElement('option'); op.value = i; op.textContent = `${i + 1}. ${n}`; op.disabled = i > SRVI.max; sel.append(op); });
+  sel.value = SRVI.ch;
+  sel.onchange = () => { const n = +sel.value; menuSend({ t: 'chap', n }, !online && SRVI.chm[n] !== MAP); sel.blur(); };
+  sel.addEventListener('keydown', (e) => e.stopPropagation());
+}
+$('fag').onclick = () => { $('fim').className = ''; menuSend({ t: 'chap', n: 0 }, !online && MAP !== 0); };
+$('fok').onclick = () => { $('fim').className = ''; };
+
+// draw the first frame and wait for the GPU to finish it (pipelines get compiled on first use) before the reveal
+lookAt(...POSES[0]);
+await say(ABYSS ? 'Acendendo as luzes do fundo…' : 'Deixando o sol entrar…', 1, 400);
+render(); await Q.onSubmittedWorkDone();
+setTimeout(keep, 15e3, 'miragemLoad', ''); // the load counts as survived after 15 s of frames
+ui(true);
+requestAnimationFrame((t) => { F[LAST] = t; requestAnimationFrame(frame); });
