@@ -45,6 +45,8 @@ if (!existsSync(cCrt) || !existsSync(cKey) || !existsSync(cIps) || readFileSync(
 const PLAIN = !!process.env.PLAIN, HOST = PLAIN ? '127.0.0.1' : '0.0.0.0';
 const handler = (req, res) => {
   if (req.url === '/mapa') { res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify({ m: MAPA, mode: MODE, ...camp.info() })); return; }
+  const vo = /^\/vo\/([0-9a-f]{8})\.ogg$/.exec(req.url.split('?')[0]), vf = vo && path.join(here, 'vo', vo[1] + '.ogg');
+  if (vf && existsSync(vf)) { res.writeHead(200, { 'content-type': 'audio/ogg', 'cache-control': 'public, max-age=604800' }); res.end(readFileSync(vf)); return; }
   const f = PAGES[req.url.split('?')[0]], file = f && path.join(here, f);
   if (!file || !existsSync(file)) { res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' }); res.end(f ? `${f} não existe: rode "npm run build" primeiro.` : 'Não encontrado'); return; }
   res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
@@ -90,7 +92,8 @@ const setMap = (m) => { if (m === MAPA) return; MAPA = m; all({ t: 'map', m }); 
 // enemies hurt players (campaign); the Sentinel role takes a fifth less
 function damage(v, dmg, src) {
   if (!v.alive) return;
-  v.hp = Math.max(0, v.hp - Math.round(dmg * (v.role === 1 ? 0.8 : 1)));
+  v.hurtAt = Date.now();
+  v.hp = Math.max(0, v.hp - Math.round(dmg * (v.role === 1 ? 0.8 : 1) * camp.dmgMul()));
   all({ t: 'hp', id: v.id, hp: v.hp });
   if (v.hp) return;
   v.alive = false; v.d++;

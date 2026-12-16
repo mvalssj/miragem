@@ -6,14 +6,19 @@ import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import path from 'node:path';
 import { CHAPTERS, ending } from './story.mjs';
 
+// narration: one voice file per line in vo/, named by an FNV-1a hash of "speaker|text"; a line stays up until its voice ends
+export const voKey = (s, x) => { let h = 0x811c9dc5; const t = s + '|' + x; for (let i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; } return h.toString(16).padStart(8, '0'); };
+const VO = (() => { try { return JSON.parse(readFileSync(new URL('./vo/index.json', import.meta.url), 'utf8')); } catch { return {}; } })();
+const sayDur = (s, x, d) => Math.max(d, (VO[voKey(s, x)] || 0) + 0.4);
+
 // enemy kinds: hit points, radius, speed, hover height, flying, range, damage, seconds between shots, accuracy, orbit distance
 export const EK = [
-  { n: 'Enxame', hp: 30, r: 0.6, sp: 10, hov: 2.2, fly: 1, rng: 3.2, dmg: 6, rate: 1.25, acc: 0.85, orbit: 1.2 },
+  { n: 'Enxame', hp: 30, r: 0.6, sp: 8, hov: 0.6, fly: 1, rng: 11, dmg: 5, rate: 1.25, acc: 0.85, orbit: 7 },
   { n: 'Sentinela', hp: 130, r: 1.2, sp: 4.5, hov: 6, fly: 1, rng: 65, dmg: 9, rate: 1.5, acc: 0.42, orbit: 22 },
   { n: 'Rastreador', hp: 70, r: 0.9, sp: 12, hov: 1.6, fly: 1, rng: 38, dmg: 5, rate: 0.6, acc: 0.36, orbit: 11 },
   { n: 'Colosso', hp: 1000, r: 3.7, sp: 3.5, hov: 10, fly: 1, rng: 95, dmg: 8, rate: 0.45, acc: 0.38, orbit: 26, boss: 1 },
   { n: 'Desligador', hp: 90, r: 0.45, sp: 4.6, hov: 0, fly: 0, rng: 70, dmg: 8, rate: 0.85, acc: 0.3, orbit: 20, human: 1 },
-  { n: 'Eco Corrompido', hp: 1400, r: 3.1, sp: 7, hov: 7, fly: 1, rng: 95, dmg: 8, rate: 0.32, acc: 0.4, orbit: 20, boss: 1 },
+  { n: 'Eco Corrompido', hp: 1400, r: 3.1, sp: 7, hov: 7, fly: 1, rng: 95, dmg: 6, rate: 0.45, acc: 0.4, orbit: 20, boss: 1 },
   { n: 'Iara Voss', hp: 1, r: 0.45, sp: 0, hov: 0, fly: 0, rng: 0, npc: 1, human: 1 },
 ];
 // enemy states: 0 hostile, 1 stunned by an EMP, 2 ally (reprogrammed), 3 surrendered, 4 npc
@@ -28,9 +33,10 @@ export function makeCampaign(o) {
   try { if (existsSync(file)) sv = { ...sv, ...JSON.parse(readFileSync(file, 'utf8')) }; } catch {}
   const save = () => { try { writeFileSync(file, JSON.stringify(sv)); } catch {} };
   let trust = sv.at[sv.ch]?.trust ?? 50, flags = { ...(sv.at[sv.ch]?.flags || {}) };
-  let q = [], si = -1, S = null, started = false, ended = null, emptyT = 0, failT = 0, hmAsk = 0, objMsg = '';
+  let chT = 0, q = [], si = -1, S = null, started = false, ended = null, emptyT = 0, failT = 0, hmAsk = 0, objMsg = '';
   const hm = {}, E = new Map(), timers = [];
-  let eid = 1, lit = [];
+  let eid = 1, lit = [], did = 1;
+  const D = new Map(); // pickups dropped by fallen enemies: health (0) or grenades and ammo (1)
   const later = (s, f) => timers.push([s, f]);
 
   // ---------------------------------------------------------------- the height map
@@ -60,18 +66,58 @@ export function makeCampaign(o) {
     o.all({ t: 'tr', v: trust, dv: n, x: why || '' });
   }
   const feed = (x) => o.all({ t: 'feed', x });
+  // balance: enemies hit a lone player or a pair softer (no one to cover them), and health comes back out of combat
+  const dmgMul = () => { const n = ready().length; return n <= 1 ? 0.7 : n === 2 ? 0.85 : n === 3 ? 1 : 1.15; };
+  function regen(dt) {
+    const now = Date.now();
+    for (const p of alive()) {
+      if (p.hp >= p.mx || now - (p.hurtAt || 0) < 5000) { p.rg = 0; continue; }
+      p.rg = (p.rg || 0) + 10 * dt; const n = p.rg | 0; if (!n) continue;
+      p.rg -= n; p.hp = Math.min(p.mx, p.hp + n); o.all({ t: 'hp', id: p.id, hp: p.hp });
+    }
+  }
 
   // ---------------------------------------------------------------- enemies
+  // every act: drones come down from above and fight from a distance instead of crowding the player
+  const SKY = { 0: { orbit: 18, rng: 30, hov: 5, near: 10, acc: 0.6, dmg: 4 }, 2: { orbit: 22, rng: 42, hov: 4, near: 10 } };
+  const skyAct = () => true;
+  const kind = (k) => (skyAct() && SKY[k] ? { ...EK[k], ...SKY[k] } : EK[k]);
+  // every hostile shot is telegraphed: the eye flares for a moment first (so a player can dodge or duck), and the wait
+  // between shots is shortened by the same amount, so the damage per second stays as it was
+  const chgT = (k) => (EK[k].boss ? 0.8 : k === 1 ? 0.7 : 0.45);
+  // an area hit announced in advance: players see a warning marker where it will land
+  function warnAt(t, s, r) { o.all({ t: 'wr', p: t.map(r2), s, r }); }
+  function drop(e) {
+    if (D.size >= 10 || rnd() > (EK[e.k].human ? 0.3 : 0.15)) return;
+    const y = H(e.x, e.z, 1); D.set(did, { id: did++, k: rnd() < 0.6 ? 0 : 1, x: e.x, y: y + 0.9, z: e.z, t: 30 });
+  }
+  function pickups(dt) {
+    for (const d of [...D.values()]) {
+      if ((d.t -= dt) <= 0) { D.delete(d.id); continue; }
+      for (const p of alive()) {
+        if (hyp(p.pos[0] - d.x, p.pos[2] - d.z) > 2.2 || Math.abs(p.pos[1] - 1.6 - (d.y - 0.9)) > 3) continue;
+        if (d.k === 0) { if (p.hp >= p.mx) continue; p.hp = Math.min(p.mx, p.hp + 30); o.all({ t: 'hp', id: p.id, hp: p.hp }); }
+        D.delete(d.id); o.send(p.ws, { t: 'pk', k: d.k }); break;
+      }
+    }
+  }
+  // standing still in a fight gets you a grenade from the Desligadores (holding E at an objective does not count)
+  function camping(dt) {
+    for (const p of alive()) {
+      if (!p.anc || p.u || hyp(p.pos[0] - p.anc[0], p.pos[2] - p.anc[1]) > 3) { p.anc = [p.pos[0], p.pos[2]]; p.campT = 0; }
+      else p.campT = (p.campT || 0) + dt;
+    }
+  }
   function spawnE(k, cx, cz, d0 = 35, d1 = 55, st = 0) {
-    const K = EK[k]; let x = cx, z = cz;
+    const K = kind(k); let x = cx, z = cz;
     for (let t = 0; t < 10; t++) {
       const a = rnd() * Math.PI * 2, d = d0 + rnd() * (d1 - d0);
       x = cx + Math.cos(a) * d; z = cz + Math.sin(a) * d;
       const r = hyp(x, z); if (r > 145) { x *= 145 / r; z *= 145 / r; }
       if (K.fly || H(x, z, 1) > -53) break;
     }
-    const y = K.fly ? H(x, z) + K.hov + 5 : H(x, z, 1);
-    const hp = Math.round(K.hp * (K.boss ? 0.5 + 0.5 * np() : 1));
+    const y = K.fly ? H(x, z) + K.hov + (skyAct() && !K.boss && st === 0 ? 40 : 5) : H(x, z, 1);
+    const hp = Math.round(K.hp * (K.boss ? 0.85 * np() - 0.05 : 1)); // bosses: about the same fight length for any group size
     const e = { id: eid++, k, x, y, z, yaw: 0, hp, max: hp, st, cd: 1.5 + rnd() * 2, a: rnd() * 6.28, dir: rnd() < 0.5 ? -1 : 1, stun: 0, cv: 0, sur: 0 };
     E.set(e.id, e); return e;
   }
@@ -91,7 +137,7 @@ export function makeCampaign(o) {
     spawnE(k, c[0], c[1]);
   }
   // damage to an enemy, from a player (p) or from an ally (p null)
-  function hurtE(e, dmg, p) {
+  function hurtE(e, dmg, p, crit) {
     const K = EK[e?.k]; if (!e || !E.has(e.id) || K.npc || e.st === 2) return;
     if (e.st === 3) { // shooting someone who gave up
       if (!p) return;
@@ -100,8 +146,9 @@ export function makeCampaign(o) {
     }
     e.hp -= dmg;
     if (e.hp <= 0) {
-      E.delete(e.id); if (p) p.k++;
-      o.all({ t: 'ek', id: e.id, k: e.k, p: [r2(e.x), r2(e.y), r2(e.z)], by: p ? p.id : 0 });
+      E.delete(e.id); if (p) { p.k++; p.sk = (p.sk || 0) + 1; if (crit) p.sc = (p.sc || 0) + 1; }
+      if (!K.boss) drop(e);
+      o.all({ t: 'ek', id: e.id, k: e.k, p: [r2(e.x), r2(e.y), r2(e.z)], by: p ? p.id : 0, c: crit ? 1 : 0 });
       if (K.boss) feed(`<b>${K.n}</b> foi derrotado!`);
       return;
     }
@@ -115,7 +162,7 @@ export function makeCampaign(o) {
     for (const v of alive()) { const d = hyp(v.pos[0] - p[0], v.pos[1] - 0.8 - p[1], v.pos[2] - p[2]); if (d < r) o.damage(v, dmg * (1 - d / r), src); }
   }
   function fire(e, K, tg, td) {
-    e.cd = K.rate * (0.75 + rnd() * 0.5);
+    e.cd = Math.max(0.2, K.rate * (0.75 + rnd() * 0.5) - (e.st === 2 ? 0 : chgT(e.k)));
     const oy = e.y + (K.fly ? 0 : 1.4);
     if (e.st === 2) { // allies shoot enemies
       o.all({ t: 'ef', o: [r2(e.x), r2(oy), r2(e.z)], e: [r2(tg.x), r2(tg.y), r2(tg.z)], v: 0, d: 0, k: e.k, c: 1 });
@@ -124,34 +171,36 @@ export function makeCampaign(o) {
     const hit = rnd() < K.acc * (1 - 0.45 * td / K.rng);
     let ex = tg.x, ey = tg.y, ez = tg.z;
     if (!hit) { const a = rnd() * 6.28, m = 1.2 + rnd() * 2; ex += Math.cos(a) * m; ey += (rnd() - 0.4) * 1.5; ez += Math.sin(a) * m; }
-    o.all({ t: 'ef', o: [r2(e.x), r2(oy), r2(e.z)], e: [r2(ex), r2(ey), r2(ez)], v: hit ? tg.p.id : 0, d: K.dmg, k: e.k, c: 0 });
+    o.all({ t: 'ef', o: [r2(e.x), r2(oy), r2(e.z)], e: [r2(ex), r2(ey), r2(ez)], v: hit ? tg.p.id : 0, d: Math.round(K.dmg * 1.15), k: e.k, c: 0 });
   }
   function bossLogic(e, dt) {
     const ps = alive();
     if (e.k === 3) { // Colosso: shell salvos at everyone, and swarms out of its hull
       if ((e.s1 = (e.s1 ?? 5) - dt) <= 0) {
-        e.s1 = 6.5;
+        e.s1 = e.ph ? 4.6 : 6.5;
         for (const p of ps) if (hyp(p.pos[0] - e.x, p.pos[2] - e.z) < 110) {
           const t = [p.pos[0] + (rnd() - 0.5) * 4, p.pos[1] - 1.5, p.pos[2] + (rnd() - 0.5) * 4];
-          o.all({ t: 'ef', o: [r2(e.x), r2(e.y), r2(e.z)], e: t.map(r2), v: 0, d: 0, k: 3, c: 0, big: 1 });
+          o.all({ t: 'ef', o: [r2(e.x), r2(e.y), r2(e.z)], e: t.map(r2), v: 0, d: 0, k: 3, c: 0, big: 1 }); warnAt(t, 1.5, 6);
           later(1.5, () => boomAt(t, 6, 38, 'Colosso'));
         }
       }
       if ((e.s2 = (e.s2 ?? 9) - dt) <= 0) { e.s2 = 12; for (let i = 0; i < 2; i++) spawnE(0, e.x, e.z, 3, 6); }
+      // phase two at half health: faster salvos and a pair of Rastreadores
+      if (!e.ph && e.hp < e.max / 2) { e.ph = 1; e.s1 = Math.min(e.s1, 2); for (let i = Math.min(2, np()); i > 0; i--) spawnE(2, e.x, e.z, 6, 10); const x = 'O Colosso está sobrecarregado! Ele vai atirar mais rápido. Mirem no olho!'; o.all({ t: 'say', s: 'ECO', x, d: sayDur('ECO', x, 3.5) }); o.all({ t: 'boss2' }); }
     } else if (e.k === 5) { // Eco Corrompido: blinks around the players, calls swarms, and sentinels at half health
       if ((e.s1 = (e.s1 ?? 7) - dt) <= 0) {
         e.s1 = 7; o.all({ t: 'emp', p: [r2(e.x), r2(e.y), r2(e.z)], c: 0.8 });
         const c = centroid(); e.a += 2 + rnd() * 2; e.x = c[0] + Math.cos(e.a) * EK[5].orbit; e.z = c[1] + Math.sin(e.a) * EK[5].orbit; e.y = H(e.x, e.z) + EK[5].hov;
       }
-      if ((e.s2 = (e.s2 ?? 6) - dt) <= 0) { e.s2 = 10; for (let i = 0; i < 3; i++) spawnE(0, e.x, e.z, 3, 6); }
-      if (!e.ph && e.hp < e.max / 2) { e.ph = 1; for (let i = 0; i < 2; i++) spawnE(1, e.x, e.z, 8, 14); o.all({ t: 'say', s: 'ECO', x: 'Ela está chamando reforços! Mirem no núcleo!', d: 3 }); }
+      if ((e.s2 = (e.s2 ?? 6) - dt) <= 0) { e.s2 = 10; for (let i = Math.min(3, np() + 1); i > 0; i--) spawnE(0, e.x, e.z, 3, 6); }
+      if (!e.ph && e.hp < e.max / 2) { e.ph = 1; o.all({ t: 'boss2' }); for (let i = Math.min(2, np()); i > 0; i--) spawnE(1, e.x, e.z, 8, 14); o.all({ t: 'say', s: 'ECO', x: 'Ela está chamando reforços! Mirem no núcleo!', d: sayDur('ECO', 'Ela está chamando reforços! Mirem no núcleo!', 3) }); }
     }
   }
   function simEnemies(dt) {
     const ps = alive(), list = [...E.values()];
     for (const e of list) {
       if (!E.has(e.id)) continue;
-      const K = EK[e.k];
+      const K = kind(e.k);
       if (K.npc) { const c = ps[0]; if (c) e.yaw = Math.atan2(c.pos[0] - e.x, -(c.pos[2] - e.z)); continue; }
       if (e.st === 1) { e.stun -= dt; e.y += (H(e.x, e.z, 1) + 1.1 - e.y) * Math.min(1, dt * 3); if (e.stun <= 0) { e.st = 0; e.cv = 0; } continue; }
       if (e.st === 3) { if ((e.sur -= dt) <= 0) { E.delete(e.id); o.all({ t: 'ek', id: e.id }); feed('Um Desligador rendido fugiu'); } continue; }
@@ -177,9 +226,22 @@ export function makeCampaign(o) {
         const sx = e.x - f.x, sy = e.y - f.y, sz = e.z - f.z, sd = hyp(sx, sy, sz), mn = K.r + EK[f.k].r + 0.6;
         if (sd < mn && sd > 1e-3) { const p = (mn - sd) * 0.5 / sd; e.x += sx * p; e.y += sy * p; e.z += sz * p; }
       }
+      // personal space: ordinary enemies keep 4 m from every player and never hang overhead (at most ~20° above the eyes)
+      if (!K.boss) for (const p of ps) {
+        const px = e.x - p.pos[0], pz = e.z - p.pos[2], hd = hyp(px, pz), mn = (e.st === 0 && K.near || 4) + K.r;
+        if (hd < mn) { const s = hd > 1e-3 ? mn / hd : 0; if (s) { e.x = p.pos[0] + px * s; e.z = p.pos[2] + pz * s; } else { e.x = p.pos[0] + Math.cos(e.a) * mn; e.z = p.pos[2] + Math.sin(e.a) * mn; } }
+        if (K.fly) e.y = Math.min(e.y, p.pos[1] + Math.max(1, 0.36 * Math.max(hd, mn)));
+      }
       e.y = K.fly ? Math.max(e.y, H(e.x, e.z) + 0.8 + K.r) : H(e.x, e.z, 1);
       if (tg) e.yaw = Math.atan2(tg.x - e.x, -(tg.z - e.z));
-      if (tg && (e.cd -= dt) <= 0 && td < (K.rng || 60)) fire(e, K, tg, td);
+      if (e.chg > 0) { if ((e.chg -= dt) <= 0) { e.chg = 0; if (tg && td < (K.rng || 60) * 1.2) fire(e, K, tg, td); else e.cd = 0.4; } }
+      else if (tg && (e.cd -= dt) <= 0 && td < (K.rng || 60)) { if (e.st === 2) fire(e, K, tg, td); else e.chg = chgT(e.k); }
+      if (e.k === 4 && e.st === 0 && tg && tg.p && td < 45 && tg.p.campT > 5 && (S.gnT ?? 0) <= 0) {
+        S.gnT = 4; tg.p.campT = 1.5;
+        const t = [tg.p.pos[0] + (rnd() - 0.5) * 2, tg.p.pos[1] - 1.6, tg.p.pos[2] + (rnd() - 0.5) * 2];
+        o.all({ t: 'ef', o: [r2(e.x), r2(e.y + 1.6), r2(e.z)], e: t.map(r2), v: 0, d: 0, k: 4, c: 0, big: 1 }); warnAt(t, 1.7, 5);
+        later(1.7, () => boomAt(t, 5, 32, 'Granada'));
+      }
       if (K.boss) bossLogic(e, dt);
     }
   }
@@ -204,6 +266,7 @@ export function makeCampaign(o) {
     pushObj(true);
   }
   const next = () => begin(si + 1);
+  const cleared = (x) => o.all({ t: 'clr', x });
   function lightNodes(hue) { for (const n of S.nodes) lit.push([r2(n.x), r2(n.y), r2(n.z), hue ?? 0.5]); }
   function runStep(dt) {
     const d = S.d;
@@ -211,25 +274,25 @@ export function makeCampaign(o) {
     if (d.say) {
       if (S.t < (S.nx || 0)) return;
       S.k = S.k || 0; if (S.k >= d.say.length) return next();
-      const [s, x] = d.say[S.k++], dur = 2.4 + x.length * 0.055;
+      const [s, x] = d.say[S.k++], dur = sayDur(s, x, 2.4 + x.length * 0.055);
       o.all({ t: 'say', s, x, d: dur }); S.nx = S.t + dur + 0.3; return;
     }
     if (d.go) { for (const p of alive()) if (hyp(p.pos[0] - d.go[0], p.pos[2] - d.go[1]) < (d.r || 8)) return next(); return; }
-    if (d.wave) { if (!hostiles()) next(); return; }
+    if (d.wave) { if (!hostiles()) { cleared('Área limpa'); next(); } return; }
     if (d.fix) {
       const c = [0, 0]; for (const n of S.nodes) { c[0] += n.x / S.nodes.length; c[1] += n.z / S.nodes.length; }
       director(dt, d.spawn, c);
       for (const n of S.nodes) if (n.st === 3 && !alive().some((p) => p.u && nearP(p, n, 4))) n.st = 1;
-      if (S.nodes.every((n) => n.st === 2)) { lightNodes(d.hue); clearHostiles('Os inimigos recuam'); next(); }
+      if (S.nodes.every((n) => n.st === 2)) { lightNodes(d.hue); clearHostiles('Os inimigos recuam'); cleared('Sistema religado'); next(); }
       return;
     }
     if (d.hold) {
       director(dt, d.spawn, d.at || centroid());
       if (!S.allied && d.ally && trust >= d.ally) {
-        S.allied = 1; o.all({ t: 'say', s: d.allyMsg[0], x: d.allyMsg[1], d: 4 });
+        S.allied = 1; o.all({ t: 'say', s: d.allyMsg[0], x: d.allyMsg[1], d: sayDur(d.allyMsg[0], d.allyMsg[1], 4) });
         for (let i = 0; i < 2; i++) spawnE(d.allyK, (d.at || centroid())[0], (d.at || centroid())[1], 8, 14, 2);
       }
-      if ((S.left -= dt) <= 0) { clearHostiles('Os inimigos recuam'); next(); }
+      if ((S.left -= dt) <= 0) { clearHostiles('Os inimigos recuam'); cleared('Posição defendida'); next(); }
       return;
     }
     if (d.art) {
@@ -237,7 +300,7 @@ export function makeCampaign(o) {
         S.at = 1.1 / Math.min(np(), 3) + 0.5;
         const ps = alive(); if (ps.length) {
           const p = ps[rnd() * ps.length | 0], t = [p.pos[0] + (rnd() - 0.5) * 18, 0, p.pos[2] + (rnd() - 0.5) * 18]; t[1] = H(t[0], t[2]);
-          o.all({ t: 'ef', o: [r2(t[0] + 15), 2.5, r2(t[2] - 10)], e: t.map(r2), v: 0, d: 0, k: 3, c: 0, big: 1 });
+          o.all({ t: 'ef', o: [r2(t[0] + 15), 2.5, r2(t[2] - 10)], e: t.map(r2), v: 0, d: 0, k: 3, c: 0, big: 1 }); warnAt(t, 1.3, 7);
           later(1.3, () => boomAt(t, 7, 45, 'Artilharia'));
         }
       }
@@ -262,7 +325,7 @@ export function makeCampaign(o) {
       return;
     }
     if (d.choice) { S.left -= dt; const r = ready(); if (S.left <= 0 || (r.length && r.every((p) => S.votes.has(p.id)))) resolveChoice(); return; }
-    if (d.boss != null) { if (!E.has(S.boss.id)) { clearHostiles(); next(); } }
+    if (d.boss != null) { if (!E.has(S.boss.id)) { clearHostiles(); cleared('Ameaça neutralizada'); next(); } }
   }
   function pressPuzzle(p) {
     let best = -1, bd = 4;
@@ -336,7 +399,8 @@ export function makeCampaign(o) {
 
   // ---------------------------------------------------------------- chapters, checkpoints, the ending
   function startChapter(n) {
-    started = true; ended = null; E.clear(); lit = []; timers.length = 0;
+    started = true; ended = null; E.clear(); D.clear(); lit = []; timers.length = 0; chT = 0;
+    for (const p of o.players.values()) p.sk = p.sc = p.sf = 0;
     sv.ch = n; sv.max = Math.max(sv.max, n); sv.at[n] = { trust, flags: { ...flags } }; save();
     q = [{ delay: 5 }, ...JSON.parse(JSON.stringify(CHAPTERS[n].steps))];
     o.all({ t: 'chap', n, name: CHAPTERS[n].n, act: CHAPTERS[n].act, tr: trust });
@@ -344,6 +408,8 @@ export function makeCampaign(o) {
     begin(0);
   }
   function finishChapter() {
+    const c = CHAPTERS[sv.ch], t0 = sv.at[sv.ch]?.trust ?? 50;
+    o.all({ t: 'sum', n: sv.ch, name: c.n, act: c.act, s: Math.round(chT), tr0: t0, tr: trust, l: ready().map((p) => [p.name, p.sk || 0, p.sc || 0, p.sf || 0]) });
     const n = sv.ch + 1; if (n >= CHAPTERS.length) return finale();
     sv.ch = n; sv.max = Math.max(sv.max, n); sv.at[n] = { trust, flags: { ...flags } }; save();
     started = false; S = null;
@@ -356,10 +422,14 @@ export function makeCampaign(o) {
   }
   function fail() {
     feed('<b>Todos caíram</b> · voltando ao último checkpoint');
+    // a boss keeps most of the damage it took, so every attempt gets the group closer
+    const bossLeft = S.d.boss != null && S.boss && E.has(S.boss.id) ? Math.min(1, S.boss.hp / S.boss.max + 0.05) : 0;
     for (const e of [...E.values()]) if (e.st !== 4) { E.delete(e.id); o.all({ t: 'ek', id: e.id }); }
+    D.clear();
     for (const p of ready()) o.respawnAt(p, { s: CHAPTERS[sv.ch].spawn });
     if (trust !== S.trust0) { trust = S.trust0; o.all({ t: 'tr', v: trust, dv: 0 }); } // what this attempt earned is undone
     begin(si);
+    if (bossLeft && S.boss) S.boss.hp = Math.round(S.boss.max * bossLeft);
   }
   // where a player comes back: next to a living teammate, or at the chapter's start
   function spawnFor(p) {
@@ -370,7 +440,7 @@ export function makeCampaign(o) {
   function select(n) {
     if (!Number.isInteger(n) || n < 0 || n > sv.max || n >= CHAPTERS.length) return;
     trust = n === 0 ? 50 : sv.at[n]?.trust ?? 50; flags = n === 0 ? {} : { ...(sv.at[n]?.flags || {}) };
-    sv.ch = n; save(); started = false; E.clear(); S = null; ended = null;
+    sv.ch = n; save(); started = false; E.clear(); D.clear(); S = null; ended = null;
     if (CHAPTERS[n].map !== o.map()) o.setMap(CHAPTERS[n].map); else for (const p of ready()) o.respawnAt(p, { s: CHAPTERS[n].spawn });
   }
 
@@ -386,12 +456,16 @@ export function makeCampaign(o) {
       else if (!timers.length) o.setMap(CHAPTERS[sv.ch].map);
       return;
     }
-    S.t += dt;
+    S.t += dt; chT += dt; if (S.gnT > 0) S.gnT -= dt;
+    for (const p of r) { if (p.wasA && !p.alive) p.sf = (p.sf || 0) + 1; p.wasA = p.alive; }
+    regen(dt);
+    camping(dt);
+    pickups(dt);
     using(dt);
     runStep(dt);
     simEnemies(dt);
     if (S && r.every((p) => !p.alive) && !S.d.choice && !S.d.say) { if ((failT += dt) > 2.5) { failT = 0; fail(); } } else failT = 0;
-    o.all({ t: 'en', l: [...E.values()].map((e) => [e.id, e.k, r2(e.x), r2(e.y), r2(e.z), r2(e.yaw), Math.round(e.hp / e.max * 100), e.st, Math.round((e.cv / 1.2) * 100)]) });
+    o.all({ t: 'en', l: [...E.values()].map((e) => [e.id, e.k, r2(e.x), r2(e.y), r2(e.z), r2(e.yaw), Math.round(e.hp / e.max * 100), e.st, Math.round((e.cv / 1.2) * 100), e.chg > 0 ? 1 : 0]), d: [...D.values()].map((d) => [d.id, d.k, r2(d.x), r2(d.y), r2(d.z)]) });
     pushObj();
   }
 
@@ -399,21 +473,22 @@ export function makeCampaign(o) {
     // test mode only (PLAIN=1): skip the current step
     skip() { if (!S) return; if (S.d.choice) return resolveChoice(); for (const e of [...E.values()]) if (e.st !== 4) { E.delete(e.id); o.all({ t: 'ek', id: e.id }); } if (S.nodes) lightNodes(S.d.hue); next(); },
     step: () => ({ ch: sv.ch, si, d: S && Object.keys(S.d).join(','), trust, flags }),
-    tick, setHM, spawnFor, select, hurtE, EK,
+    tick, setHM, dmgMul, spawnFor, select, hurtE, EK,
     get trust() { return trust; },
     info: () => ({ ch: sv.ch, max: sv.max, chs: CHAPTERS.map((c) => c.n), chm: CHAPTERS.map((c) => c.map) }),
     mapFor: () => CHAPTERS[sv.ch].map,
     // a newcomer gets the state of play
     welcome(p) { o.send(p.ws, { t: 'tr', v: trust, dv: 0 }); if (objMsg) p.ws.send(objMsg); if (started && S) o.send(p.ws, { t: 'chap', n: sv.ch, name: CHAPTERS[sv.ch].n, act: CHAPTERS[sv.ch].act, tr: trust, quiet: 1 }); if (ended) o.send(p.ws, { t: 'end', ...ended, tr: trust }); },
-    hit(p, m, dmgBase) { const e = E.get(m.id); if (!e) return; const K = EK[e.k]; hurtE(e, dmgBase * (m.head && K.human ? 2.4 : 1) * (p.role === 1 ? 1.25 : 1), p); },
+    // a weak spot: the Desligadores' head (x2.4), a drone's eye (x2) or a boss's eye (x1.5)
+    hit(p, m, dmgBase) { const e = E.get(m.id); if (!e) return; const K = EK[e.k], c = m.head ? (K.human ? 2.4 : K.boss ? 1.5 : 2) : 1; hurtE(e, dmgBase * c * (p.role === 1 ? 1.25 : 1), p, c > 1); },
     boom(p, b, at) { for (const e of [...E.values()]) { const d = hyp(e.x - at[0], e.y + (EK[e.k].fly ? 0 : 1) - at[1], e.z - at[2]) - EK[e.k].r; if (d < b.r) hurtE(e, b.dmg * (1 - Math.max(0, d) / b.r) * (p.role === 1 ? 1.25 : 1), p); } },
     emp(p) {
       const now = Date.now(), cd = p.role === 0 ? 10000 : 18000;
       if (!p.alive || now - (p.lastEmp || 0) < cd) return;
-      p.lastEmp = now; o.all({ t: 'emp', p: p.pos.map(r2), id: p.id, c: 0.5 });
+      p.lastEmp = now; const reach = skyAct() ? 28 : 15; o.all({ t: 'emp', p: p.pos.map(r2), id: p.id, c: 0.5, r: reach });
       for (const e of E.values()) {
-        const K = EK[e.k]; if (e.st !== 0 || K.npc || hyp(e.x - p.pos[0], e.y - p.pos[1], e.z - p.pos[2]) > 15) continue;
-        if (K.boss) hurtE(e, 90, p); else if (!K.human) { e.st = 1; e.stun = 6; e.cv = 0; }
+        const K = EK[e.k]; if (e.st !== 0 || K.npc || hyp(e.x - p.pos[0], e.y - p.pos[1], e.z - p.pos[2]) > reach) continue;
+        if (K.boss) hurtE(e, 90, p); else if (!K.human) { e.st = 1; e.stun = 6; e.cv = 0; e.chg = 0; }
       }
     },
     vote(p, c) { if (S && S.d.choice && (c === 0 || c === 1)) { S.votes.set(p.id, c); o.all({ t: 'chv', id: p.id, c, n: S.votes.size }); } },

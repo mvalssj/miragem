@@ -596,18 +596,48 @@ function meshPalm() {
   m.tube(pts, (k) => 0.026 * (1 - 0.25 * k / 12) + 0.02 * exp(-k * 1.2), 9, true);
   return m.build();
 }
-// rifle: grip at the origin, barrel along +z; aux 1 = metal, 0.5 = wood
+// weapon parts: aux 1 = dark steel, 0.88 = black polymer / rubber, 0.5 = wood, 0.3 = sand-coloured polymer
+const STL = 1, PLY = 0.88, TAN = 0.3, UPZ = () => [0, 0, 1], UPX = () => [1, 0, 0];
+function part(m, a, f) { const n = m.aux.length; f(); for (let k = n; k < m.aux.length; k++) m.aux[k] = a; }
+// rifle: a modern carbine, grip at the origin, barrel along +z (muzzle near z 0.66, y 0.075)
 function meshGun() {
-  const m = new Mesh(), wood = (f) => { const n = m.aux.length; f(); for (let k = n; k < m.aux.length; k++) m.aux[k] = 0.5; };
-  m.sweep([[0, 0.05, -0.16], [0, 0.05, 0.24]], 0.05, 0.085);                           // receiver
-  m.sweep([[0, 0.105, -0.06], [0, 0.105, 0.1]], 0.022, 0.025);                         // sight rail
-  m.sweep([[0, 0.13, 0.5], [0, 0.13, 0.53]], 0.008, 0.04);                             // front sight
-  m.tube([[0, 0.07, 0.2], [0, 0.07, 0.4], [0, 0.07, 0.62]], 0.012, 8, false, () => 1); // barrel
-  m.tube([[0, 0.07, 0.6], [0, 0.07, 0.66]], 0.02, 8, true, () => 1);                   // muzzle brake
-  wood(() => m.sweep([[0, 0.06, 0.22], [0, 0.06, 0.46]], 0.048, 0.055));               // handguard
-  wood(() => m.sweep([[0, 0.045, -0.15], [0, 0.03, -0.3], [0, 0.0, -0.46]], 0.042, (k) => 0.08 + k * 0.025)); // stock
-  m.sweep([[0, 0.02, -0.06], [0, -0.1, -0.1]], 0.034, 0.05);                           // pistol grip
-  m.sweep([[0, 0.0, 0.07], [0, -0.09, 0.09], [0, -0.17, 0.13]], 0.032, 0.07);          // magazine
+  const m = new Mesh();
+  part(m, STL, () => {
+    m.sweep([[0, 0.078, -0.15], [0, 0.078, 0.2]], 0.05, 0.046);                       // upper receiver
+    m.sweep([[0, 0.036, -0.12], [0, 0.036, 0.1]], 0.044, 0.04);                       // lower receiver
+    m.sweep([[0, 0.012, 0.035], [0, 0.012, 0.108]], 0.05, 0.03);                      // magazine well
+    m.sweep([[0, 0.106, -0.15], [0, 0.106, 0.44]], 0.022, 0.01);                      // top rail
+    for (let z = -0.14; z < 0.43; z += 0.016) m.sweep([[0, 0.114, z], [0, 0.114, z + 0.008]], 0.027, 0.007); // rail teeth
+    m.sweep([[0, 0.096, -0.178], [0, 0.096, -0.15]], 0.038, 0.012);                   // charging handle
+    m.tube([[0.03, 0.085, -0.085], [0.044, 0.085, -0.065]], 0.009, 10, true);         // forward assist
+    m.tube([[0, 0.07, -0.15], [0, 0.07, -0.33]], 0.016, 12, true);                    // buffer tube
+    m.tube([[0, 0.075, 0.4], [0, 0.075, 0.6]], 0.0105, 12, false);                   // barrel
+    m.sweep([[0, 0.08, 0.465], [0, 0.08, 0.495]], 0.03, 0.036);                       // gas block
+    m.tube([[0, 0.075, 0.595], [0, 0.075, 0.665]], 0.017, 10, true);                  // muzzle brake
+    m.sweep([[0, 0.128, 0.415], [0, 0.128, 0.435]], 0.022, 0.024);                    // front sight base
+    m.sweep([[0, 0.146, 0.422], [0, 0.146, 0.428]], 0.004, 0.016);                    // front sight post
+    m.sweep([[0, 0.128, -0.135], [0, 0.128, -0.11]], 0.022, 0.026);                   // rear sight
+    m.sweep([[0, 0.126, 0.0], [0, 0.126, 0.06]], 0.026, 0.018);                       // optic mount
+    m.sweep([[0, 0.012, -0.03], [0, -0.034, -0.022], [0, -0.042, 0.03], [0, -0.034, 0.07], [0, 0.012, 0.078]], 0.006, 0.012, UPX); // trigger guard
+    m.sweep([[0, 0.006, 0.012], [0, -0.026, 0.02]], 0.006, 0.006, UPZ);              // trigger
+    m.sweep([[-0.024, 0.05, -0.065], [-0.03, 0.05, -0.045]], 0.004, 0.01);           // selector
+  });
+  part(m, PLY, () => {
+    m.sweep([[0.026, 0.082, -0.02], [0.026, 0.082, 0.065]], 0.003, 0.024);            // ejection port
+    for (const z of [0.61, 0.628, 0.646]) for (const x of [-0.016, 0.016]) m.sweep([[x, 0.075, z], [x, 0.075, z + 0.008]], 0.006, 0.02); // brake ports
+    m.tube([[0, 0.152, -0.008], [0, 0.152, 0.068]], 0.021, 14, true);                 // red-dot body
+    m.tube([[0, 0.152, 0.062], [0, 0.152, 0.075]], 0.025, 14, false);                 // red-dot hood
+    m.sweep([[0, 0.04, -0.445], [0, 0.038, -0.46]], 0.046, 0.13);                     // butt pad
+    for (let z = 0.245; z < 0.42; z += 0.05) for (const x of [-0.033, 0.033]) m.sweep([[x, 0.075, z], [x, 0.075, z + 0.028]], 0.004, 0.011); // handguard slots
+    m.sweep([[0, -0.162, 0.13], [0, -0.172, 0.142]], 0.03, 0.08, UPZ);               // magazine base plate
+  });
+  part(m, TAN, () => {
+    m.tube([[0, 0.075, 0.2], [0, 0.075, 0.44]], 0.034, 8, true);                     // handguard
+    m.sweep([[0, 0.02, -0.042], [0, -0.04, -0.062], [0, -0.108, -0.084]], 0.03, 0.05, UPZ); // pistol grip
+    m.sweep([[0, 0.058, -0.26], [0, 0.04, -0.445]], 0.038, (k) => 0.075 + k * 0.05); // stock
+    m.sweep([[0, 0.092, -0.3], [0, 0.092, -0.43]], 0.04, 0.022);                      // cheek riser
+    m.sweep([[0, 0.006, 0.072], [0, -0.05, 0.084], [0, -0.11, 0.106], [0, -0.162, 0.136]], 0.027, 0.07, UPZ); // magazine
+  });
   return m;
 }
 // a desert traveller: hooded robe, head wrap, arms forward holding the rifle; feet at the origin, facing +z.
@@ -620,22 +650,52 @@ function meshNomad() {
   m.tube([[0, 1.62, -0.1], [0, 1.4, -0.3], [0.02, 1.05, -0.33]], (k) => 0.09 - k * 0.025, 6, true, () => 0.5); // trailing scarf
   return m;
 }
+// pistol: steel slide on a sand-coloured frame; muzzle near z 0.16, y 0.06
 function meshPistol() {
-  const m = new Mesh(), wood = (f) => { const n = m.aux.length; f(); for (let k = n; k < m.aux.length; k++) m.aux[k] = 0.5; };
-  m.sweep([[0, 0.05, -0.08], [0, 0.05, 0.14]], 0.034, 0.05);                            // slide
-  m.sweep([[0, 0.085, 0.12], [0, 0.085, 0.13]], 0.006, 0.02);                           // front sight
-  m.tube([[0, 0.055, 0.13], [0, 0.055, 0.165]], 0.01, 8, true, () => 1);              // muzzle
-  wood(() => m.sweep([[0, 0.025, -0.05], [0, -0.06, -0.08], [0, -0.1, -0.09]], 0.03, 0.05)); // grip
-  m.sweep([[0, 0.0, 0.0], [0, 0.0, 0.05]], 0.02, 0.03);                                 // trigger guard
+  const m = new Mesh();
+  part(m, STL, () => {
+    m.sweep([[0, 0.062, -0.075], [0, 0.062, 0.152]], 0.03, 0.034);                  // slide
+    m.tube([[0, 0.062, 0.148], [0, 0.062, 0.158]], 0.0075, 10, false);               // barrel crown
+    m.sweep([[0, 0.083, 0.132], [0, 0.083, 0.142]], 0.005, 0.009);                    // front sight
+    for (const x of [-0.006, 0.006]) m.sweep([[x, 0.083, -0.066], [x, 0.083, -0.054]], 0.005, 0.01); // rear sight
+    m.sweep([[0, 0.012, -0.01], [0, -0.024, -0.004], [0, -0.03, 0.034], [0, -0.02, 0.06], [0, 0.016, 0.066]], 0.006, 0.01, UPX); // trigger guard
+    m.sweep([[0, 0.01, 0.016], [0, -0.016, 0.022]], 0.005, 0.006, UPZ);              // trigger
+  });
+  part(m, PLY, () => {
+    for (let z = -0.068; z < -0.02; z += 0.009) for (const x of [-0.0155, 0.0155]) m.sweep([[x, 0.064, z], [x, 0.064, z + 0.004]], 0.002, 0.026); // slide serrations
+    m.sweep([[0.008, 0.08, 0.0], [0.008, 0.08, 0.045]], 0.016, 0.003);               // ejection port
+    m.tube([[0, 0.062, 0.157], [0, 0.062, 0.159]], 0.0042, 8, true);                 // bore
+    m.sweep([[0, -0.098, -0.07], [0, -0.108, -0.074]], 0.031, 0.058, UPZ);           // magazine base
+  });
+  part(m, TAN, () => {
+    m.sweep([[0, 0.032, -0.05], [0, 0.032, 0.14]], 0.028, 0.022);                    // frame and dust cover
+    for (let z = 0.08; z < 0.135; z += 0.012) m.sweep([[0, 0.018, z], [0, 0.018, z + 0.006]], 0.03, 0.006); // accessory rail
+    m.sweep([[0, 0.025, -0.032], [0, -0.04, -0.052], [0, -0.1, -0.068]], 0.029, 0.052, UPZ); // grip
+    m.sweep([[0, 0.036, -0.055], [0, 0.03, -0.078]], 0.026, 0.012);                  // beavertail
+  });
   return m;
 }
+// guided-missile launcher: a sand-coloured tube with steel ends, an optic on the left and two grips
 function meshLauncher() {
-  const m = new Mesh(), wood = (f) => { const n = m.aux.length; f(); for (let k = n; k < m.aux.length; k++) m.aux[k] = 0.5; };
-  m.tube([[0, 0.1, -0.55], [0, 0.1, -0.45], [0, 0.1, 0.45], [0, 0.1, 0.6]], (k) => (k === 0 || k === 3 ? 0.075 : 0.06), 12, true, () => 1); // tube
-  m.sweep([[-0.08, 0.19, -0.05], [-0.08, 0.19, 0.12]], 0.035, 0.05);                  // sight box
-  wood(() => m.sweep([[0, 0.03, 0.05], [0, -0.07, 0.02]], 0.03, 0.05));                // front grip
-  wood(() => m.sweep([[0, 0.03, -0.2], [0, -0.09, -0.24]], 0.03, 0.05));               // rear grip
-  wood(() => m.tube([[0, 0.1, -0.45], [0, 0.1, -0.28]], 0.068, 12, false, () => 0.5)); // shoulder pad
+  const m = new Mesh();
+  part(m, TAN, () => m.tube([[0, 0.1, -0.48], [0, 0.1, 0.5]], 0.062, 16, false));    // launch tube
+  part(m, STL, () => {
+    m.tube([[0, 0.1, -0.56], [0, 0.1, -0.48]], (k) => [0.08, 0.065][k], 16, false);  // rear flare
+    m.tube([[0, 0.1, 0.5], [0, 0.1, 0.6]], (k) => [0.066, 0.075][k], 16, false);      // front ring
+    for (const z of [-0.3, 0.0, 0.3]) m.tube([[0, 0.1, z], [0, 0.1, z + 0.016]], 0.065, 16, false); // bands
+    m.sweep([[-0.06, 0.15, -0.05], [-0.06, 0.15, 0.09]], 0.035, 0.012);               // optic mount
+    m.tube([[-0.085, 0.172, 0.12], [-0.085, 0.172, 0.135]], 0.021, 12, true);         // objective lens ring
+    m.sweep([[0, 0.012, -0.21], [0, -0.03, -0.205], [0, -0.034, -0.16], [0, 0.012, -0.15]], 0.006, 0.012, UPX); // trigger guard
+  });
+  part(m, PLY, () => {
+    m.tube([[0, 0.1, 0.585], [0, 0.1, 0.59]], 0.066, 16, true);                      // dark front bore
+    m.tube([[0, 0.1, -0.555], [0, 0.1, -0.55]], 0.077, 16, true);                    // dark rear bore
+    m.sweep([[-0.085, 0.172, -0.1], [-0.085, 0.172, 0.12]], 0.046, 0.054);            // optic body
+    m.tube([[-0.085, 0.172, -0.135], [-0.085, 0.172, -0.1]], 0.023, 12, true);        // eyepiece
+    m.tube([[0, 0.1, -0.46], [0, 0.1, -0.3]], 0.07, 16, false);                      // shoulder pad
+    m.sweep([[0, 0.04, 0.06], [0, -0.07, 0.035]], 0.03, 0.045, UPZ);                 // front grip
+    m.sweep([[0, 0.04, -0.21], [0, -0.09, -0.24]], 0.03, 0.05, UPZ);                 // rear grip
+  });
   return m;
 }
 // a guided missile, nose at +z

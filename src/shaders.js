@@ -437,9 +437,14 @@ ${ABYSS ? `    alb = mix(vec3f(.62, .28, .12), vec3f(.42, .16, .48), fract(hue *
     gloss = .05; bump = 1.2;
   } else if (mat == 7) {
     // rifle: blued steel and oiled walnut
-    let mt = step(.75, i.ao);
-    alb = mix(vec3f(.30, .15, .07) * (.7 + .5 * Wd.b), vec3f(.045, .045, .05) * (.8 + .4 * C.h), mt);
-    gloss = mix(.35, .75, mt); bump = .15; vao = 1.;
+    // weapons: aux 1 dark steel, .88 black polymer, .5 walnut, .3 sand-coloured polymer
+    let st = step(.95, i.ao); let pl = step(.8, i.ao) * (1. - st); let wd = step(.4, i.ao) * (1. - step(.8, i.ao)); let tn = 1. - step(.4, i.ao);
+    let wear = ss(.62, .9, F.h) * .5;
+    alb = vec3f(.055, .057, .062) * (.8 + .4 * C.h) + vec3f(.10, .10, .10) * wear * st;
+    alb = mix(alb, vec3f(.028, .028, .03) * (.85 + .3 * F.h), pl);
+    alb = mix(alb, vec3f(.30, .15, .07) * (.7 + .5 * Wd.b), wd);
+    alb = mix(alb, vec3f(.62, .48, .30) * (.85 + .3 * C.h) - vec3f(.05, .04, .03) * F.h, tn);
+    gloss = .72 * st + .22 * pl + .35 * wd + .28 * tn; bump = .12 + .2 * (pl + tn); vao = 1.;
   } else if (mat == 8) {
     // traveller: a robe in the player's colour, a pale head wrap, a dark eye slit
     let h = sd * 6.;

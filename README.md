@@ -46,6 +46,7 @@ Aberto direto como arquivo (`index.html`), o jogo roda em modo solo: dá para an
 | Correr | `Shift` |
 | Atirar | Clique esquerdo |
 | Recarregar | `R` |
+| Esquiva (0,4 s intocável, a cada 2,2 s) | `F` |
 | Granada | Botão direito ou `G` |
 | Trocar de arma | `1` `2` `3` ou roda do mouse |
 | Placar | `Tab` |
@@ -80,6 +81,15 @@ Depois do Protocolo Cinza, as inteligências artificiais (as Sete Mentes) deixar
   | **Intérprete** | Confiança sobe 50% mais rápido; vê a sequência dos enigmas |
   | **Batedor** | 15% mais rápido; vê inimigos através das rochas |
 
+- **Combate:**
+  - Os inimigos **carregam o tiro** antes de disparar: o olho cresce e brilha, e soa um zumbido subindo. É a hora de se proteger atrás de uma rocha ou usar a **esquiva** (`F`). O tiro só acerta se, quando chega, você ainda estiver exposto.
+  - **Pontos fracos:** o olho dos drones (2× de dano, 1,5× nos chefes) e a cabeça dos Desligadores (2,4×).
+  - **Ataques em área** (salvas do Colosso, artilharia, granadas) mostram antes um aviso ⚠ no chão com a distância.
+  - **Não fique parado:** quem acampa no mesmo lugar por mais de 5 s em combate recebe uma granada dos Desligadores.
+  - Inimigos abatidos podem deixar **suprimentos**: verde dá +30 de vida, âmbar recarrega granadas e munição.
+  - Os chefes têm **fase 2** com metade da vida: atiram mais rápido e chamam reforços.
+  - Um indicador vermelho na borda da tela mostra de onde veio o tiro que te acertou; uma barra de vida aparece sobre o inimigo que você acabou de acertar.
+  - No fim de cada capítulo, um resumo mostra o tempo, a confiança ganha e os abates, críticos e quedas de cada jogador.
 - **Morte e checkpoint:** quem cai volta em 6 s ao lado de um colega. Se todos caem, o objetivo recomeça, e a confiança ganha nele é desfeita.
 - **Progresso salvo:** fica em `campaign.json`. Dá para voltar a qualquer capítulo já alcançado pelo menu.
 
