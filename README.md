@@ -55,7 +55,13 @@ Aberto direto como arquivo (`index.html`), o jogo roda em modo solo: dá para an
 | Som | `M` |
 | Desempenho | `H` |
 
-No celular dá para andar e olhar, mas ainda não dá para atirar.
+No celular (Chrome no Android, ou navegador com WebGPU) o jogo vira paisagem e mostra controles de toque:
+
+- **Polegar esquerdo**: joystick que aparece onde o dedo toca; empurre até a borda para correr.
+- **Polegar direito**: arraste em qualquer lugar para mirar.
+- **Botões**: Fogo (segure; arrastar sobre ele também mira), Pulo, Esquiva, Recarregar, Arma, Granada.
+- Aparecem quando servem: **Usar** (perto de algo interativo), **EMP** (campanha) e **Descer** (Abismo).
+- As escolhas da campanha se tocam direto na tela. O HUD fica menor e longe dos polegares.
 
 ## Campanha coop: Nova Aurora (até 8 jogadores)
 
