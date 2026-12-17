@@ -258,7 +258,35 @@ function campTick(dt) {
   hudEl.style.setProperty('--emp', ea < 0.6 && near && empAt[4] === 0.5 ? ((0.6 - ea) * 0.7).toFixed(3) : 0);
   let boss = null; for (const e of EN.values()) if ((e.k === 3 || e.k === 5) && e.st === 0) boss = e;
   if (boss) { if (bbEl.className !== 'on') bbEl.className = 'on'; $('bn').textContent = ENAME[boss.k]; bbEl.style.setProperty('--b', boss.hp / 100); } else if (bbEl.className) bbEl.className = '';
-  interactPrompt(); markers();
+  interactPrompt(); markers(); compass(dt);
+}
+
+// ---------------------------------------------------------------- compass: headings, the objective and every teammate, always on screen
+// Bearing 0 is north (-z), east is +x. Things behind you stick to the edge with an arrow, so a teammate is never lost.
+const cmpEl = $('cmt'), cmpS = Array.from({ length: 10 + MAXP }, () => cmpEl.appendChild(document.createElement('span'))), CARD = ['N', 'NE', 'L', 'SE', 'S', 'SO', 'O', 'NO'];
+const rgnEl = $('rgn'); let rgnN = '', rgnT = 0;
+function compass(dt) {
+  const HALF = 1.75, yaw = F[YAW]; let i = 0;
+  const put = (b, txt, cls, edge) => {
+    let r = b - yaw; r -= floor((r + PI) / TAU) * TAU;
+    const out = abs(r) > HALF; if (out && !edge) return;
+    const el = cmpS[i++]; el.hidden = false; el.className = cls + (out ? ' ed' : '');
+    const t = out ? (r < 0 ? `◀ ${txt}` : `${txt} ▶`) : txt;
+    if (el.textContent !== t) el.textContent = t;
+    el.style.left = `${(out ? (r < 0 ? 12 : 88) : 50 + r / HALF * 50).toFixed(2)}%`;
+  };
+  for (let k = 0; k < 8; k++) put(k * PI / 4, CARD[k], k % 2 ? 'c2' : 'c1', false);
+  const to = (x, z) => atan2(x - F[CX], -(z - F[CZ])), dist = (x, z) => hypot(x - F[CX], z - F[CZ]) | 0;
+  if (objS && objS.x) {
+    let t = objS.mk; if (!t && objS.n) for (const n of objS.n) if (n[3] !== 2) { t = n; break; }
+    if (t) put(to(t[0], t[2]), `◆ ${dist(t[0], t[2])} m`, 'ob', true);
+  }
+  for (const p of players.values()) if (p.alive) put(to(p.x, p.z), `${p.name || '?'} · ${dist(p.x, p.z)} m`, 'pl', true);
+  for (; i < cmpS.length; i++) if (!cmpS[i].hidden) cmpS[i].hidden = true;
+  // the region you are in, announced when you cross into another
+  const sv = savW(F[CX], F[CZ]), n = BEACH ? 'Costa Partida' : ABYSS ? 'O Abismo' : sv > 0.6 || (rgnN === 'Savana Dourada' && sv > 0.4) ? 'Savana Dourada' : 'Deserto de Silício';
+  if (n !== rgnN) { if (rgnN) { rgnEl.textContent = n; rgnEl.className = 'on'; rgnT = 4; } rgnN = n; }
+  if (rgnT > 0 && (rgnT -= dt) <= 0) rgnEl.className = '';
 }
 
 // ---------------------------------------------------------------- drawing: enemies, nodes and light pillars, bolts, ECO

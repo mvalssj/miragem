@@ -188,7 +188,7 @@ h1 { margin: 0; font: 700 4.2em/0.9 var(--f); font-stretch: 75%; letter-spacing:
 #chc p b { display: inline-block; min-width: 1.4em; margin-right: .6em; border: 1px solid var(--a); color: var(--a); text-align: center; }
 #chc small { display: block; margin-top: .6em; color: var(--dim); letter-spacing: .1em; }
 /* boss: a red bar across the top */
-#bb { position: absolute; left: 50%; top: 1.1em; width: min(34em, 55vw); transform: translateX(-50%); text-align: center; display: none; color: #ff8a70; font-size: .78em; letter-spacing: .3em; text-transform: uppercase; }
+#bb { position: absolute; left: 50%; top: 3.4em; width: min(34em, 55vw); transform: translateX(-50%); text-align: center; display: none; color: #ff8a70; font-size: .78em; letter-spacing: .3em; text-transform: uppercase; }
 #bb.on { display: block; }
 #bb i { display: block; height: 4px; margin-top: .35em; background: #ffffff1a; }
 #bb i::before { content: ''; display: block; height: 100%; width: calc(var(--b, 1) * 100%); background: var(--bad); box-shadow: 0 0 .8em var(--bad); }
@@ -302,6 +302,19 @@ h1 { margin: 0; font: 700 4.2em/0.9 var(--f); font-stretch: 75%; letter-spacing:
   #sb { top: 8%; font-size: .85em; }
   #o { padding: .6em .9em; }
 }
+/* compass strip: headings, objective, teammates */
+#cmp { position: absolute; left: 50%; top: .6em; width: min(32em, 52vw); height: 2em; transform: translateX(-50%); display: none; text-shadow: none;
+  -webkit-mask-image: linear-gradient(90deg, #0000, #000 8%, #000 92%, #0000); mask-image: linear-gradient(90deg, #0000, #000 8%, #000 92%, #0000);
+  border-bottom: 1px solid #ffb43c40; background: linear-gradient(#0b0a0900, #0b0a0960); }
+.camp #cmp { display: block; }
+#cmt span { position: absolute; bottom: .3em; transform: translateX(-50%); white-space: nowrap; font-size: .78em; letter-spacing: .08em; }
+#cmt .c1 { color: var(--tx); font-weight: 700; }
+#cmt .c2 { color: var(--dim); font-size: .62em; }
+#cmt .ob { color: #8fe6ff; font-weight: 600; bottom: 1.35em; font-size: .7em; }
+#cmt .pl { color: #ffcf7a; font-weight: 600; bottom: -1.55em; font-size: .7em; padding: 0 .4em; background: #0b0a09a0; border-radius: 2px; }
+#cmt .ed { opacity: .9; }
+#rgn { position: absolute; left: 50%; top: 18%; transform: translateX(-50%); margin: 0; opacity: 0; transition: opacity 1.2s; font: 600 1.25em/1 var(--f); letter-spacing: .5em; text-transform: uppercase; color: var(--tx); text-shadow: 0 0 1em #0009; white-space: nowrap; }
+#rgn.on { opacity: 1; }
 </style>
 </head>
 <body class=l>
@@ -370,6 +383,8 @@ h1 { margin: 0; font: 700 4.2em/0.9 var(--f); font-stretch: 75%; letter-spacing:
   <p id=ob></p>
   <div id=trb>Confiança das IAs · <span id=trv>50</span><i></i></div>
   <div id=bb><span id=bn></span><i></i></div>
+  <div id=cmp><div id=cmt></div></div>
+  <p id=rgn></p>
   <p id=pr></p>
   <div id=chc><h3 id=chq></h3><p id=cha></p><p id=chb></p><small id=cht></small></div>
   <div id=ttl><small id=tta></small><b id=ttn></b></div>

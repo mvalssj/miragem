@@ -75,6 +75,21 @@ export const CHAPTERS = [
       ['SOL', 'Mas vocês voltaram por mim. Vou lembrar disso.'],
       ['ECO', 'Precisamos de MARÉ, a Mente das águas. O sinal dela vem da costa.']] },
   ] },
+  { n: 'Rastro na Savana', act: 'Ato I · Deserto de Silício', map: 0, spawn: 3, steps: [
+    { say: [
+      ['ECO', 'Esperem. Os Desligadores levaram uma parte do núcleo de SOL.'],
+      ['ECO', 'O rastro deles atravessa o cânion para oeste. Lá o deserto vira savana.']] },
+    { go: [-110, -4], r: 14, x: 'Siga o rastro até a savana' },
+    { say: [
+      ['ECO', 'Estão vendo o capim se mexer? São drones em bando, soltos como uma manada.'],
+      ['ECO', 'Sem comando, eles atacam tudo o que se move. Dispersem a manada.']] },
+    { wave: [[0, 5], [2, 1]], at: [-118, 6], x: 'Disperse a manada de drones' },
+    { fix: [[-128, -22], [-112, 26]], work: 10, hue: 0.12, x: 'Recupere as peças do núcleo de SOL (segure E)', spawn: { pool: [[4, 3], [0, 2]], max: 5, every: 4 } },
+    { say: [
+      ['SOL', 'Minhas peças... Vocês atravessaram o capim para trazê-las de volta.'],
+      ['ECO', 'Agora sim. MARÉ nos espera na costa.']] },
+    { trust: 4, x: 'SOL recuperou o núcleo' },
+  ] },
   // ------------------------------------------------------------------ Act II: the Broken Coast
   { n: 'Casamatas', act: 'Ato II · Costa Partida', map: 1, spawn: 0, steps: [
     { say: [

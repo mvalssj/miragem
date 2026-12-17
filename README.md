@@ -68,8 +68,8 @@ No celular (Chrome no Android, ou navegador com WebGPU) o jogo vira paisagem e m
 Depois do Protocolo Cinza, as inteligências artificiais (as Sete Mentes) deixaram de falar com os humanos. Você é um Religador e tem a ECO, uma IA, no seu Elo. A missão é religar o mundo junto com as Mentes, enfrentando os Caçadores (drones de caça feitos por humanos) e os Desligadores da Comandante Iara Voss.
 
 - No menu: **Modo → Campanha · Coop** (ou `MODO=campanha npm start`; no PowerShell: `$env:MODO="campanha"; npm start`). A troca vale para todos.
-- **9 capítulos em 3 atos:**
-  - **Ato I · Deserto de Silício:** Despertar, A Primeira Luz, O Julgamento de SOL.
+- **10 capítulos em 3 atos:**
+  - **Ato I · Deserto de Silício:** Despertar, A Primeira Luz, O Julgamento de SOL, Rastro na Savana.
   - **Ato II · Costa Partida (praia):** Casamatas, O Acordo de MARÉ, A Revelação de ECO.
   - **Ato III · O Abismo (cânions submersos, nadando):** A Descida, O Coração, Religação.
 - **Objetivos:** ir até pontos; vencer ondas; religar nós segurando `E` enquanto os inimigos atacam; defender por tempo; enigmas de sequência de luz (repetir a ordem com `E`); terminais em que todos seguram `E` ao mesmo tempo; dois chefes (Colosso e Eco Corrompido).
@@ -97,6 +97,8 @@ Depois do Protocolo Cinza, as inteligências artificiais (as Sete Mentes) deixar
   - Um indicador vermelho na borda da tela mostra de onde veio o tiro que te acertou; uma barra de vida aparece sobre o inimigo que você acabou de acertar.
   - No fim de cada capítulo, um resumo mostra o tempo, a confiança ganha e os abates, críticos e quedas de cada jogador.
 - **Morte e checkpoint:** quem cai volta em 6 s ao lado de um colega. Se todos caem, o objetivo recomeça, e a confiança ganha nele é desfeita.
+- **Mundo aberto (fase 1):** a oeste do cânion, o deserto vira aos poucos a **Savana Dourada** (capim alto e acácias), sem tela de carregamento. Ao cruzar de região, o nome dela aparece no alto da tela.
+- **Bússola** no topo: mostra o rumo, o objetivo (◆ e distância) e cada colega (nome e distância). Quem está fora da vista fica preso na borda com ◀ ou ▶, então dá para se separar no coop sem se perder.
 - **Progresso salvo:** fica em `campaign.json`. Dá para voltar a qualquer capítulo já alcançado pelo menu.
 
 ### Como a rede funciona

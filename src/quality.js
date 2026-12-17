@@ -21,7 +21,7 @@ const [MAP, MODE] = await (async () => {
   const q = new URLSearchParams(location.search).get('mapa');
   return [q === 'praia' ? 1 : q === 'abismo' ? 2 : 0, 0];
 })();
-const BEACH = MAP === 1, ABYSS = MAP === 2, CAMP = MODE === 1;
+const BEACH = MAP === 1, ABYSS = MAP === 2, CAMP = MODE === 1, DESERT = MAP === 0;
 const M3 = (desert, beach, abyss) => (ABYSS ? abyss : BEACH ? beach : desert);
 // the beach, sea toward -z and bluffs toward +z: sea level, the two draws (valleys up the bluff), casemates on the bluff
 // edge (x, z, yaw), landing craft at the waterline (x, z, yaw), shell craters (x, z, radius)

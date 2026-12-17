@@ -31,6 +31,7 @@ struct U { n: vec4u, o: vec4f, c: vec4u };
 @group(0) @binding(0) var<uniform> u: U;
 @group(0) @binding(1) var<storage, read_write> D: array<f32>;
 @group(0) @binding(2) var<storage, read> P: array<vec4f>;
+fn savW(p: vec2f) -> f32 { return ${DESERT ? 'ss(-70., -102., p.x + 8. * sin(p.y * .05) + 5. * sin(p.y * .13 + 1.)) * ss(100., 70., abs(p.y))' : '0.'}; }
 fn smax(a: f32, b: f32, k: f32) -> f32 { let h = max(k - abs(a - b), 0.) / k; return max(a, b) + h * h * k * .25; }
 fn smin(a: f32, b: f32, k: f32) -> f32 { return -smax(-a, -b, k); }
 fn seg2(p: vec2f, a: vec2f, b: vec2f) -> f32 { let pa = p - a; let ba = b - a; let h = clamp(dot(pa, ba) / max(dot(ba, ba), 1e-4), 0., 1.); return length(pa - ba * h); }
@@ -59,9 +60,10 @@ fn densD(p: vec3f) -> f32 {
   let rad = length(p.xz) + w.x * 14.;
   let n = fbm(vec3f(q.xz * .0125, 1.7), 4);
   let ring = ss(156., 172., rad);
-  let plat = max(ss(.5, .565, n) * (1. - clr), ring);
+  let sv = savW(p.xz);
+  let plat = max(ss(.5, .565, n) * (1. - clr) * (1. - sv), ring);
   let th = g0 + plat * mix(26. + 17. * fbm(vec3f(q.xz * .03, 5.), 2), 60., ring);
-  var d = smax(g0 + 4.5 * ss(10., 0., de) - p.y, dm, 3.);
+  var d = smax(g0 + 4.5 * ss(10., 0., de) + sv * 2.2 * (fbm(vec3f(q.xz * .025, 13.), 2) - .5) - p.y, dm, 3.);
   d = smax(d, (th - p.y) * .7, 3.);
   k = u.c.x * 2u;
   for (var i = 0u; i < u.c.y; i++) {
@@ -237,6 +239,7 @@ const TAU = 6.2831853;
 const LOW = ${LV > 1};
 fn sat(x: f32) -> f32 { return clamp(x, 0., 1.); }
 fn ss(a: f32, b: f32, x: f32) -> f32 { let t = clamp((x - a) / (b - a), 0., 1.); return t * t * (3. - 2. * t); }
+fn savW(p: vec2f) -> f32 { return ${DESERT ? 'ss(-70., -102., p.x + 8. * sin(p.y * .05) + 5. * sin(p.y * .13 + 1.)) * ss(100., 70., abs(p.y))' : '0.'}; }
 fn ign(p: vec2f) -> f32 { return fract(52.9829189 * fract(dot(p, vec2f(.06711056, .00583715)))); }
 fn hs(x: f32) -> f32 { return fract(sin(x * 127.1) * 43758.5453); }
 fn sg(z: f32) -> vec3f { return mix(SIG, vec3f(.0085, .0080, .0072), z); }
@@ -296,7 +299,8 @@ fn amb(p: vec3f, n: vec3f, sky: f32, z: f32) -> vec3f {
   let up = n.y * .5 + .5;
   let sk = mix(${M3('vec3f(.30, .42, .66)', 'vec3f(.42, .47, .54)', 'vec3f(.18, .44, .58)')}, vec3f(.42, .34, .70), z);
   let gr = mix(${M3('vec3f(.46, .27, .14)', 'vec3f(.34, .32, .27)', 'vec3f(.10, .17, .21)')}, vec3f(.36, .22, .30), z);
-  return mix(gr, sk, up) * (.28 + .72 * sky) * (.55 + .45 * up) + vec3f(.012, .008, .006);
+  let gr2 = mix(gr, vec3f(.30, .29, .15), savW(p.xz));
+  return mix(gr2, sk, up) * (.28 + .72 * sky) * (.55 + .45 * up) + vec3f(.012, .008, .006);
 }
 fn zone(p: vec3f) -> f32 { return mix(g.sun.w, textureSampleLevel(tM, sC, p.xz / 384. + .5, 0.).b, .2); }
 fn side(p: vec3f, n: vec3f, open: f32, z: f32) -> vec3f { return mix(HAZE, PCOL, z) * open * (1. - abs(n.y)) * .22; }
@@ -390,6 +394,14 @@ fn tri(p: vec3f, n: vec3f, s: f32) -> TP {
       flu = mg * .3;
       alb = mix(alb, alb * vec3f(.85, .8, 1.25) + vec3f(.01, .0, .03), gm.b * .6);
       bump = mix(1.7, .5, sand);
+${DESERT ? `      {
+        // the savanna: past the west canyon the sand gives way to dry grass
+        let sv = savW(i.wp.xz);
+        let gk = sv * ss(.45, .8, n0.y) * sat(.75 + (B.c - .5) * 1.4);
+        let gc = mix(mix(vec3f(.40, .33, .14), vec3f(.50, .42, .18), B.h), vec3f(.22, .26, .10), ss(.55, .8, A.c)) * (.72 + .38 * C.h);
+        alb = mix(alb, gc, gk); alb = mix(alb, alb * vec3f(.88, .94, .9), sv * (1. - gk) * .6);
+        flu *= 1. - sv; bump = mix(bump, 1.1, gk);
+      }` : ''}
     }
 ${BEACH ? `    {
       // the beach: grey chalky rock, pale sand darkened where wet, rough grass on the bluffs, concrete
