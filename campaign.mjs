@@ -31,6 +31,7 @@ export function makeCampaign(o) {
   const file = path.join(o.here, 'campaign.json');
   let sv = { ch: 0, max: 0, at: {} };
   try { if (existsSync(file)) sv = { ...sv, ...JSON.parse(readFileSync(file, 'utf8')) }; } catch {}
+  if (!sv.v) { const sh = (n) => (n >= 3 ? n + 1 : n), at = {}; sv.ch = sh(sv.ch); sv.max = sh(sv.max); for (const k in sv.at) at[sh(+k)] = sv.at[k]; sv.at = at; sv.v = 2; }
   const save = () => { try { writeFileSync(file, JSON.stringify(sv)); } catch {} };
   let trust = sv.at[sv.ch]?.trust ?? 50, flags = { ...(sv.at[sv.ch]?.flags || {}) };
   let chT = 0, q = [], si = -1, S = null, started = false, ended = null, emptyT = 0, failT = 0, hmAsk = 0, objMsg = '';

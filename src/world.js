@@ -33,6 +33,7 @@ const CLEARS = [
   [0, -45, 0, 35, 22, 10], [0, -86, 0, -86, 46, 12], [42, 24, 74, 6, 22, 10], [72, -26, 72, -26, 26, 10],
   [-60, -36, -60, 36, 13, 8], [-60, 42, -18, 46, 12, 8], [4, 58, 8, 100, 24, 10], [-34, -74, -56, -46, 11, 8],
 ];
+const savW = (x, z) => DESERT ? sstep(-70, -102, x + 8 * sin(z * 0.05) + 5 * sin(z * 0.13 + 1)) * sstep(100, 70, abs(z)) : 0;
 const PURPLE = [6, 84];
 const zoneP = (x, z) => (BEACH ? 0 : sstep(44, 26, hypot(x - PURPLE[0], z - PURPLE[1])));
 const MAGENTA = [[14, 6, 13], [-4, 20, 9], [6, 84, 30], [-58, 8, 10], [50, 30, 12], [8, -70, 10], [-12, -98, 9], [-36, 44, 9], [-46, -60, 9], [24, 42, 8], [-56, 26, 9], [-44, 38, 8], [-10, 44, 8], [12, 24, 8], [-50, -45, 8]];
@@ -232,8 +233,9 @@ function makeWorld(D, T, flyPts, POSES) {
     if (ny < 0.72) continue;
     const x = T.wp[k] + rr(-0.45, 0.45), z = T.wp[k + 2] + rr(-0.45, 0.45), y = T.wp[k + 1];
     if (hypot(x, z) > 170 || nearPose(x, z) || (BEACH && y < -40)) continue;
-    const m = magAt(x, z), zp = zoneP(x, z), u = rnd();
-    if (m > 0.3 && u < m * 0.9) for (let j = 0; j < 4; j++) leaf(small, x + rr(-0.1, 0.1), y - 0.05, z + rr(-0.1, 0.1), rr(0.12, 0.34), rnd() * TAU, rr(0.05, 0.75), rr(0.04, 0.08), 0, 5, rnd(), rnd(), rr(0.3, 0.7));
+    const m = magAt(x, z), zp = zoneP(x, z), u = rnd(), sv = savW(x, z);
+    if (sv > 0.02 && u < sv * 0.42) for (let j = 0; j < 2; j++) leaf(small, x + rr(-0.15, 0.15), y - 0.05, z + rr(-0.15, 0.15), rr(0.35, 0.95), rnd() * TAU, rr(0.05, 0.55), rr(0.04, 0.07), 0, rnd() < 0.8 ? 2 : 7, rnd(), rnd(), rr(0.3, 0.7));
+    else if (m > 0.3 && u < m * 0.9) for (let j = 0; j < 4; j++) leaf(small, x + rr(-0.1, 0.1), y - 0.05, z + rr(-0.1, 0.1), rr(0.12, 0.34), rnd() * TAU, rr(0.05, 0.75), rr(0.04, 0.08), 0, 5, rnd(), rnd(), rr(0.3, 0.7));
     else if (u < m * 0.9 + 0.5 * max(zp, hot(x, z)) * sstep(0.42, 0.6, fbm(x * 0.09, 9, z * 0.09, 2))) for (let j = 0; j < 3; j++) leaf(small, x + rr(-0.1, 0.1), y - 0.05, z + rr(-0.1, 0.1), rr(0.25, 0.7), rnd() * TAU, rr(0.1, 0.8), rr(0.05, 0.1), 0, 7, rnd(), rnd(), rr(0.3, 0.8));
   }
 
@@ -331,9 +333,25 @@ function makeWorld(D, T, flyPts, POSES) {
   }
   for (let i = 0, made = 0; i < (BEACH || ABYSS ? 0 : 200000) && made < 170; i++) {
     const k = pickV(), x = T.wp[k], y = T.wp[k + 1], z = T.wp[k + 2];
-    if (T.wn[k + 1] < 0.9 || y > -24 || hypot(x, z) > 165 || nearFly(x, y, z, 4) || nearPose(x, z, 6) || kelpDens(x, z) > 0.3) continue;
+    if (T.wn[k + 1] < 0.9 || y > -24 || hypot(x, z) > 165 || nearFly(x, y, z, 4) || nearPose(x, z, 6) || kelpDens(x, z) > 0.3 || savW(x, z) > 0.3) continue;
     made++;
     solid(26 + (rnd() * 3 | 0), x, y - 0.3, z, rr(4.5, 10), qMul(qAxis(0, 1, 0, rnd() * TAU), qAxis(1, 0, 0, rr(-0.05, 0.05))), 4, rnd(), 1, 0);
+  }
+  // --- acacias on the savanna: a leaning trunk and a flat umbrella crown
+  rseed(16);
+  if (DESERT) for (let i = 0, made = 0; i < 4000 && made < 46; i++) {
+    const x = rr(-156, -70), z = rr(-100, 100), sv = savW(x, z);
+    if (rnd() > sv * sv || hypot(x, z) > 150 || nearPose(x, z, 7) || kelpDens(x, z) > 0.3) continue;
+    const f = floorsAt(x, z); if (!f.length) continue;
+    const y = f[f.length - 2]; if (y > -24 || grad(x, y, z)[1] < 0.85) continue;
+    made++;
+    const H = rr(4.2, 6.5), yaw = rnd() * TAU, q = qMul(qAxis(0, 1, 0, yaw), qAxis(0, 0, 1, -rr(0.08, 0.25)));
+    solid(29, x, y + 0.1, z, H, q, 6, rnd(), 1, 0);
+    const tp = qVec(q, [0.07 * H, H, 0]), cx = x + tp[0], cy = y + 0.1 + tp[1], cz = z + tp[2], R = rr(2.6, 3.8);
+    for (let l = 0; l < 2; l++) for (let j = 0, n = 26 + (rnd() * 10 | 0); j < n; j++) {
+      const a = rnd() * TAU, r = sqrt(rnd()) * R * 0.45;
+      leaf(big, cx + cos(a) * r, cy - l * 0.45 + rr(-0.1, 0.1), cz + sin(a) * r, rr(1.4, 2.4) * (1 - l * 0.2), a + rr(-0.3, 0.3), rr(1.35, 1.62), rr(0.5, 0.8), 0, 0, rr(0.2, 0.9), rnd() * 0.7, rr(0.1, 0.3));
+    }
   }
   // --- dust devils
   // (on the beach: smoke from the burning landing craft and a shelled casemate)
