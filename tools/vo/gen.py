@@ -25,6 +25,7 @@ V = {
     'SOL':     ('pm_santa', 0.9, 'asetrate=24000*0.89,aresample=24000,atempo=1.12,aecho=0.8:0.7:90|180:0.25|0.12,lowpass=f=7000'),
     'MARÉ':    ('pm_alex', 0.95, 'flanger=delay=2:depth=4:speed=0.35:regen=20,aecho=0.8:0.7:70|140:0.3|0.18,lowpass=f=5200'),
     'MEMÓRIA': ('pf_dora', 0.88, 'asetrate=24000*0.94,aresample=24000,atempo=1.06,aphaser=type=t:speed=0.4,aecho=0.8:0.8:240|480:0.3|0.15,highpass=f=200,lowpass=f=3800'),
+    'GAIA':    ('pf_dora', 0.92, 'asetrate=24000*0.96,aresample=24000,atempo=1.04,bass=g=3,aecho=0.8:0.75:60|120:0.22|0.12,lowpass=f=6000'),
     'RÁDIO':   ('pm_alex', 1.05, 'highpass=f=320,lowpass=f=3000,acrusher=bits=10:mix=0.4,volume=1.4'),
 }
 os.makedirs('/o/wav', exist_ok=True)

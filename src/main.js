@@ -210,6 +210,8 @@ const POSES = BEACH ? [
   [-55, 1.5, -18, -60, -30, 8],
   [10, 1.2, -62, 6, -22, -90],
   [3, 1.6, 62, 1, -28, 100],
+  // Terra Firme only: the starts of the green-land chapters (valley, mountain foot, forest, mangrove, ruined city)
+  ...(DESERT ? [[76, 1.4, -78, 80, -42, -100], [-14, 1.4, -106, -12, -14, -124], [-78, 1.4, -66, -96, -38, -84], [-80, 1.4, 70, -92, -43, 88], [52, 1.4, 78, 52, -36, 100]] : []),
 ];
 // 60 s camera path (position + look-at, Catmull-Rom): the world generator keeps it clear, dev.js flies along it
 const FLY = new Float32Array([
