@@ -1038,6 +1038,52 @@ function meshRaider() {
   part(m, GLO, () => m.blob([0, 1.67, 0.12], [0.1, 0, 0], [0, 0.026, 0], [0, 0, 0.05], 0.5));        // visor
   return m;
 }
+// ECO: the player's companion, a little round robot. Pearl shell split by a lit seam, a dark visor with two eyes,
+// side pods with swept fins, an antenna and a hover jet underneath. Unit radius, +z forward, material 14 with seed .95 (cyan light).
+function meshEcoBot() {
+  // an old field unit, not a toy: one recessed camera eye, thruster pods, riveted seam, back vents, a few small status lights
+  const m = new Mesh(), arc = (r, y, a0, a1, n) => { const p = []; for (let k = 0; k <= n; k++) { const a = a0 + (a1 - a0) * k / n; p.push([sin(a) * r, y, cos(a) * r]); } return p; };
+  const RS = (y) => 0.9 * sqrt(max(0, 1 - (y / 0.88) ** 2));   // shell radius at height y
+  const dot3 = (c, r, nu = 8, nv = 4) => m.blob(c, [r, 0, 0], [0, r, 0], [0, 0, r], 1, nu, nv);
+  part(m, HUL, () => {
+    m.blob([0, 0, 0], [0.9, 0, 0], [0, 0.88, 0], [0, 0, 0.9], 1, 22, 14);                          // shell
+    for (const sx of [-1, 1]) m.bsweep([[sx * 1.02, 0.14, -0.08], [sx * 1.1, 0.4, -0.3], [sx * 1.12, 0.56, -0.5]], 0.06, (k) => [0.2, 0.14, 0.05][k], (p) => [0, 0, 1], 0.01); // fins
+  });
+  part(m, MEC, () => {
+    m.bsweep(arc(0.8, 0.34, -0.9, 0.9, 12), 0.3, 0.2, (p) => [0, 0.94, -0.34], 0.03);                             // sensor bezel
+    for (const y of [-0.06, 0.06]) ring(m, [0, y, 0], [1, 0, 0], [0, 0, 1], 0.9, 0.028, 32, 5);  // seam lips
+    for (let k = 0; k < 14; k++) { const a = (k + 0.5) / 14 * TAU; for (const y of [-0.1, 0.1]) dot3([sin(a) * 0.915, y, cos(a) * 0.915], 0.022, 6, 3); } // rivets
+    // camera eye: a deep housing, a dark glass lens, an aperture ring
+    m.tube([[0, 0.34, 0.74], [0, 0.34, 0.92], [0, 0.34, 1.0]], (k) => [0.25, 0.24, 0.215][k], 20, false);
+    ring(m, [0, 0.34, 1.0], [1, 0, 0], [0, 1, 0], 0.205, 0.022, 24, 6);
+    m.blob([0, 0.34, 0.96], [0.19, 0, 0], [0, 0.19, 0], [0, 0, 0.06], 1, 16, 8);
+    ring(m, [0, 0.34, 1.012], [1, 0, 0], [0, 1, 0], 0.11, 0.014, 20, 5);
+    for (const sx of [-1, 1]) { ring(m, [sx * 0.4, 0.45, 0.8], [0.9, 0, -0.44 * sx], [0, 1, 0], 0.045, 0.012, 12, 4); }   // rangefinder bezels
+    // thruster pods: a collar, a flared nozzle with an open throat
+    for (const sx of [-1, 1]) {
+      m.tube([[sx * 0.78, 0.1, -0.05], [sx * 0.92, 0.1, -0.05], [sx * 0.98, 0.1, -0.05]], (k) => [0.27, 0.25, 0.25][k], 16, true);
+      m.tube([[sx * 0.98, 0.1, -0.05], [sx * 1.04, 0.1, -0.05], [sx * 1.1, 0.1, -0.05]], (k) => [0.2, 0.18, 0.2][k], 16, false);
+      ring(m, [sx * 1.1, 0.1, -0.05], [0, 1, 0], [0, 0, 1], 0.19, 0.018, 16, 5);
+    }
+    for (let k = 0; k < 4; k++) { const y = 0.12 + k * 0.1; m.bsweep(arc(RS(y) + 0.012, y, PI - 0.55, PI + 0.55, 8), 0.04, 0.035, (p) => [0, 1, 0], 0.008); } // back vents
+    m.tube([[0.1, 0.8, -0.2], [0.13, 0.9, -0.25]], 0.05, 8, true);                                    // antenna collar
+    m.tube([[0.13, 0.9, -0.25], [0.17, 1.1, -0.34], [0.2, 1.3, -0.42]], (k) => [0.02, 0.015, 0.01][k], 6, true); // antenna
+    m.tube([[0, -0.7, 0], [0, -0.84, 0], [0, -0.96, 0]], (k) => [0.3, 0.25, 0.22][k], 16, false);    // hover nozzle
+    ring(m, [0, -0.96, 0], [1, 0, 0], [0, 0, 1], 0.22, 0.02, 20, 5);
+    for (let k = 0; k < 4; k++) { const a = k * PI / 2 + 0.4; m.bsweep([[0, -0.9, 0], [sin(a) * 0.2, -0.9, cos(a) * 0.2]], 0.02, 0.1, (p) => [0, 1, 0], 0.005, true); } // nozzle vanes
+  });
+  part(m, GLO, () => {
+    m.blob([0, 0.34, 1.018], [0.05, 0, 0], [0, 0.05, 0], [0, 0, 0.012], 1, 12, 4);                   // eye pupil
+    for (const sx of [-1, 1]) {
+      dot3([sx * 0.4, 0.45, 0.81], 0.026, 8, 4);                                                    // rangefinders
+      m.blob([sx * 0.99, 0.1, -0.05], [0, 0.09, 0], [0, 0, 0.09], [0.01, 0, 0], 1, 12, 4);            // thruster throat, deep in the nozzle
+    }
+    for (const a of [2.0, 2.2, 2.4]) dot3([sin(a) * 0.93, 0, cos(a) * 0.93], 0.02, 6, 3);           // status lights on the seam
+    dot3([0.2, 1.31, -0.43], 0.03, 8, 4);                                                           // antenna tip
+    m.blob([0, -0.86, 0], [0.18, 0, 0], [0, 0.01, 0], [0, 0, 0.18], 1, 12, 4);                      // jet glow, inside the nozzle
+  });
+  return m;
+}
 // a guided missile, nose at +z
 function meshMissile() {
   const m = new Mesh();

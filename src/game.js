@@ -18,7 +18,7 @@ const GUNM = meshes[30], AVA = meshes[31], FLASH = meshes[32], TRC = meshes[33],
 const A0 = 4, TR0 = A0 + MAXP * 5, P0 = TR0 + NTR, E0 = P0 + NPJ * 3, SEA = E0 + NEX * 7;
 // campaign (campaign.js): 6 per enemy (hull, robed body, missile body, eye, rifle, cannon), 3 per objective node (base, core, light pillar),
 // enemy bolts, ECO orbs (mine + one per player) and the EMP pulse
-const NEN = 48, NND = 18, NBO = 40, CB = SEA + 1, ND0 = CB + NEN * 12, BO0 = ND0 + NND * 3, EC0 = BO0 + NBO, NDR = 12, DR0 = EC0 + MAXP + 2, NDYN = DR0 + NDR;
+const NEN = 48, NND = 18, NBO = 40, CB = SEA + 1, ND0 = CB + NEN * 12, BO0 = ND0 + NND * 3, EC0 = BO0 + NBO, NDR = 12, DR0 = EC0 + MAXP + 2, ER0 = DR0 + NDR, SH0 = ER0 + MAXP + 1, NDYN = SH0 + 2;
 const SEAM = meshes[39], ARMS = [meshes[40], meshes[41], meshes[42]], VIEWW = [meshes[43], meshes[44], meshes[45]];
 const DYN = new Float32Array(NDYN * 12), ibDyn = device.createBuffer({ size: DYN.byteLength, usage: BU.VERTEX | BU.COPY_DST });
 const TR = new Float64Array(NTR * 8); // tracers: origin, direction, length, start time
@@ -221,7 +221,7 @@ function respawn(i, p) { alive = true; hp = MXHP; ammoW = WPN.map((w) => w.mag);
 // ---------------------------------------------------------------- dynamic instances: rifle in hand, muzzle flashes, other players, tracers
 const qyp = (o, yaw, pitch) => { const a = (PI - yaw) / 2, b = -pitch / 2, sy = sin(a), cy = cos(a), sx = sin(b), cx = cos(b); DYN[o + 4] = cy * sx; DYN[o + 5] = sy * cx; DYN[o + 6] = -sy * sx; DYN[o + 7] = cy * cx; };
 const put = (i, x, y, z, s, mat, seed) => { const o = i * 12; DYN[o] = x; DYN[o + 1] = y; DYN[o + 2] = z; DYN[o + 3] = s; DYN[o + 8] = mat; DYN[o + 9] = seed; DYN[o + 10] = 1; DYN[o + 11] = 0; return o; };
-function drawDyn(r) {
+function fillDyn() {
   const cx = F[CX], cy = F[CY], cz = F[CZ], fx = F[FX], fy = F[FY], fz = F[FZ], rx = F[RX], rz = F[RZ], ux = F[UX], uy = F[UY], uz = F[UZ], t = F[TIME];
   // the weapon in hand, low and to the right, bobbing with the stride, kicking back when it fires, dipping to reload or swap
   const rl = reloadT > 0 ? sin(min(reloadT / WPN[wpn].rel, 1) * PI) : 0, sw = swapT > 0 ? swapT / 0.3 : 0;
@@ -276,7 +276,24 @@ function drawDyn(r) {
     }
   }
   if (CAMP) campPut(t);
+  // my own body and gun, drawn only into the moving-object shadow map so I see my shadow on the ground
+  {
+    const yaw = F[YAW], pt = F[PIT], sy = sin(yaw), cw = cos(yaw), on = alive && walk ? 1 : 0, py = cy - EYE;
+    o = put(SH0, cx, py, cz, on, 8, 0); qyp(o, yaw, 0);
+    o = wpn === 2 ? put(SH0 + 1, cx + cw * 0.22 + sy * 0.1, py + 1.48, cz + sy * 0.22 - cw * 0.1, on, 7, 0) : put(SH0 + 1, cx + cw * 0.12 + sy * 0.38, py + 1.3, cz + sy * 0.12 - cw * 0.38, on, 7, 0);
+    qyp(o, yaw, pt);
+  }
   Q.writeBuffer(ibDyn, 0, DYN);
+}
+function shadowDyn(r) {
+  r.setPipeline(pSolidSh); r.setVertexBuffer(0, vbMesh); r.setIndexBuffer(ibMesh, 'uint32'); r.setVertexBuffer(1, ibDyn);
+  const dr = (M, n, first) => r.drawIndexed(M.ib.length, n, M.i0, M.v0, first);
+  dr(AVA, MAXP, A0); dr(GUNM, MAXP, A0 + MAXP); dr(PIST, MAXP, A0 + MAXP * 2); dr(LAUN, MAXP, A0 + MAXP * 3);
+  dr(AVA, 1, SH0); dr(wpn === 0 ? GUNM : wpn === 1 ? PIST : LAUN, 1, SH0 + 1);
+  dr(MISM, NPJ, P0); dr(NADM, NPJ, P0 + NPJ);
+  if (CAMP) campShadow(dr);
+}
+function drawDyn(r) {
   r.setPipeline(pSolid); r.setVertexBuffer(0, vbMesh); r.setIndexBuffer(ibMesh, 'uint32'); r.setVertexBuffer(1, ibDyn);
   const dr = (M, n, first) => r.drawIndexed(M.ib.length, n, M.i0, M.v0, first);
   dr(VIEWW[0], 1, 0); dr(VIEWW[1], 1, 1); dr(VIEWW[2], 1, 2); dr(FLASH, 1, 3); dr(ARMS[0], 1, 0); dr(ARMS[1], 1, 1); dr(ARMS[2], 1, 2);

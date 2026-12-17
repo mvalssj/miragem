@@ -43,13 +43,16 @@ const sClamp = device.createSampler({ magFilter: 'linear', minFilter: 'linear' }
 const sCmp = device.createSampler({ compare: 'less-equal', magFilter: 'linear', minFilter: 'linear' });
 const tShadow = tex(SHADOW, SHADOW, DEPTH, TU.RENDER_ATTACHMENT | TU.TEXTURE_BINDING);
 const tDummy = tex(1, 1, DEPTH, TU.RENDER_ATTACHMENT | TU.TEXTURE_BINDING);
+// a small sun shadow map that follows the camera, re-rendered each frame with only the moving things (players, weapons, villains, ECO)
+const tDynSh = tex(DSH, DSH, DEPTH, TU.RENDER_ATTACHMENT | TU.TEXTURE_BINDING);
+const passDynSh = { colorAttachments: [], depthStencilAttachment: { view: tDynSh.createView(), depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'store' } };
 const tWater = tex(WATER, WATER, HDR, TU.RENDER_ATTACHMENT | TU.TEXTURE_BINDING, { mips: 5 });
 const tDetail = tex(1024, 1024, 'rgba8unorm', TU.RENDER_ATTACHMENT | TU.TEXTURE_BINDING, { mips: 11 });
 const tVol = tex(NX / 2, NY / 2, 'rg8unorm', TU.TEXTURE_BINDING | TU.COPY_DST, { d: NZ / 2 });
 const tMap = tex(512, 512, 'rgba8unorm', TU.TEXTURE_BINDING | TU.COPY_DST);
 
-const UB = new Float32Array(60), UBS = new Float32Array(60);
-const ubo = device.createBuffer({ size: 240, usage: BU.UNIFORM | BU.COPY_DST }), uboS = device.createBuffer({ size: 240, usage: BU.UNIFORM | BU.COPY_DST });
+const UB = new Float32Array(76), UBS = new Float32Array(76), UBD = new Float32Array(76);
+const ubo = device.createBuffer({ size: 304, usage: BU.UNIFORM | BU.COPY_DST }), uboS = device.createBuffer({ size: 304, usage: BU.UNIFORM | BU.COPY_DST }), uboD = device.createBuffer({ size: 304, usage: BU.UNIFORM | BU.COPY_DST });
 const WT = new Float32Array(4), uboW = device.createBuffer({ size: 16, usage: BU.UNIFORM | BU.COPY_DST });
 
 const VF = SS.VERTEX | SS.FRAGMENT;
@@ -58,12 +61,12 @@ const bgl0 = device.createBindGroupLayout({ entries: [
   { binding: 1, visibility: VF, sampler: {} }, { binding: 2, visibility: VF, sampler: {} }, { binding: 3, visibility: VF, sampler: { type: 'comparison' } },
   { binding: 4, visibility: VF, texture: { sampleType: 'depth' } },
   { binding: 5, visibility: VF, texture: {} }, { binding: 6, visibility: VF, texture: {} },
-  { binding: 7, visibility: VF, texture: { viewDimension: '3d' } }, { binding: 8, visibility: VF, texture: {} }] });
-const mkBG0 = (u, sh) => device.createBindGroup({ layout: bgl0, entries: [
+  { binding: 7, visibility: VF, texture: { viewDimension: '3d' } }, { binding: 8, visibility: VF, texture: {} }, { binding: 9, visibility: VF, texture: { sampleType: 'depth' } }] });
+const mkBG0 = (u, sh, dsh = tDummy) => device.createBindGroup({ layout: bgl0, entries: [
   { binding: 0, resource: { buffer: u } }, { binding: 1, resource: sRep }, { binding: 2, resource: sClamp }, { binding: 3, resource: sCmp },
   { binding: 4, resource: sh.createView() }, { binding: 5, resource: tWater.createView() }, { binding: 6, resource: tDetail.createView() },
-  { binding: 7, resource: tVol.createView() }, { binding: 8, resource: tMap.createView() }] });
-const bg0 = mkBG0(ubo, tShadow), bg0s = mkBG0(uboS, tDummy);
+  { binding: 7, resource: tVol.createView() }, { binding: 8, resource: tMap.createView() }, { binding: 9, resource: dsh.createView() }] });
+const bg0 = mkBG0(ubo, tShadow, tDynSh), bg0s = mkBG0(uboS, tDummy), bg0d = mkBG0(uboD, tDummy);
 const pl0 = device.createPipelineLayout({ bindGroupLayouts: [bgl0] });
 
 const bglBlit = device.createBindGroupLayout({ entries: [{ binding: 0, visibility: SS.FRAGMENT, texture: {} }, { binding: 1, visibility: SS.FRAGMENT, sampler: {} }] });
@@ -126,6 +129,7 @@ const pPost = device.createRenderPipeline({ layout: 'auto', vertex: { module: mP
 
 // ---------------------------------------------------------------- sun + shadow matrix
 // (on the beach a pale morning sun over the sea, lighting the bluffs)
+const SLR = [0, 0, 0], SLU = [0, 0, 0];
 const SUN = (() => { const v = M3([-0.62, 0.45, -0.64], [0.42, 0.5, -0.76], [-0.3, 0.85, -0.4]), l = hypot(...v); return v.map((c) => c / l); })();
 {
   const L = SUN, lr = [L[1], -L[0], 0], ll = hypot(...lr); lr[0] /= ll; lr[1] /= ll;
@@ -136,7 +140,7 @@ const SUN = (() => { const v = M3([-0.62, 0.45, -0.64], [0.42, 0.5, -0.76], [-0.
   m[2] = -L[0] / (d1 - d0); m[6] = -L[1] / (d1 - d0); m[10] = -L[2] / (d1 - d0); m[14] = d1 / (d1 - d0);
   m[3] = 0; m[7] = 0; m[11] = 0; m[15] = 1;
   for (let i = 0; i < 16; i++) { UBS[16 + i] = m[i]; UB[16 + i] = m[i]; }
-  for (let i = 0; i < 3; i++) { UB[48 + i] = UBS[48 + i] = SUN[i]; }
+  for (let i = 0; i < 3; i++) { UB[48 + i] = UBS[48 + i] = SUN[i]; SLR[i] = lr[i]; SLU[i] = lu[i]; }
   UBS[32] = 0; UBS[33] = -20; UBS[34] = 0; UBS[35] = 0; UBS[58] = 1;
   Q.writeBuffer(uboS, 0, UBS);
 }
@@ -297,7 +301,7 @@ meshes.push(meshGun().build(), meshNomad().build(), meshFlash().build(), meshTra
 meshes.push(meshPistol().build(), meshLauncher().build(), meshMissile().build(), meshGrenade().build(), meshBall().build(), meshSea().build()); // 34 pistol, 35 launcher, 36 missile, 37 grenade, 38 ball, 39 sea
 meshes.push(...[0, 1, 2].map((w) => meshArms(w).build())); // 40-42 first-person arms holding the rifle, pistol, launcher
 meshes.push(meshGun(1).build(), meshPistol(1).build(), meshLauncher(1).build()); // 43-45 detailed first-person rifle, pistol, launcher
-meshes.push(meshSwarm().build(), meshSentinel().build(), meshHunter().build(), meshColossus().build(), meshRaider().build(), meshCorrupt().build()); // 46-51 enemies by kind
+meshes.push(meshSwarm().build(), meshSentinel().build(), meshHunter().build(), meshColossus().build(), meshRaider().build(), meshCorrupt().build(), meshEcoBot().build()); // 46-51 enemies by kind, 52 ECO
 let nV = 0, nI = 0;
 for (const m of meshes) { m.v0 = nV; m.i0 = nI; nV += m.nv; nI += m.ib.length; }
 const allV = new Uint8Array(nV * 16), allI = new Uint32Array(nI);
@@ -458,6 +462,19 @@ function render() {
   const zx = cx - PURPLE[0], zz = cz - PURPLE[1]; let zt = (44 - sqrt(zx * zx + zz * zz)) / 18; zt = zt < 0 ? 0 : zt > 1 ? 1 : zt;
   m[51] = zt * zt * (3 - 2 * zt);
   m[56] = EXPO; m[57] = RAYS; m[58] = det;
+  // the moving-object shadow map: 2·DRS m across around the camera, snapped to whole texels so edges don't crawl
+  if (DSH > 1) {
+    const DRS = 30, DZ = 60, tx = 2 * DRS / DSH, L = SUN;
+    const ox = round((SLR[0] * cx + SLR[1] * cy + SLR[2] * cz) / tx) * tx, oy = round((SLU[0] * cx + SLU[1] * cy + SLU[2] * cz) / tx) * tx;
+    const oz = L[0] * cx + L[1] * cy + L[2] * cz, d = UBD;
+    d.set(UB.subarray(16, 60), 16);
+    d[0] = SLR[0] / DRS; d[4] = SLR[1] / DRS; d[8] = SLR[2] / DRS; d[12] = -ox / DRS;
+    d[1] = SLU[0] / DRS; d[5] = SLU[1] / DRS; d[9] = SLU[2] / DRS; d[13] = -oy / DRS;
+    d[2] = -L[0] / (2 * DZ); d[6] = -L[1] / (2 * DZ); d[10] = -L[2] / (2 * DZ); d[14] = (DZ + oz) / (2 * DZ);
+    d[3] = 0; d[7] = 0; d[11] = 0; d[15] = 1;
+    for (let i = 0; i < 16; i++) UB[60 + i] = d[i];
+    Q.writeBuffer(uboD, 0, UBD);
+  }
   Q.writeBuffer(ubo, 0, UB);
   WT[0] = F[TIME]; Q.writeBuffer(uboW, 0, WT);
 
@@ -470,6 +487,8 @@ function render() {
   // animated water texture + mips
   let r = e.beginRenderPass(waterPass[0]); r.setPipeline(pWater); r.setBindGroup(0, bgWater); r.draw(3); r.end();
   for (let i = 1; i < 5; i++) { r = e.beginRenderPass(waterPass[i]); r.setPipeline(pMip16); r.setBindGroup(0, waterBG[i - 1]); r.draw(3); r.end(); }
+  fillDyn();
+  if (DSH > 1) { r = e.beginRenderPass(passDynSh); r.setBindGroup(0, bg0d); shadowDyn(r); r.end(); }
   // scene
   r = e.beginRenderPass(passScene);
   r.setBindGroup(0, bg0);
