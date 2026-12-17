@@ -1,5 +1,5 @@
 // NOVA AURORA: the co-op campaign script, run by campaign.mjs.
-// Each chapter: name, act, map (0 desert, 1 beach, 2 abyss), the pose index players start at, and its steps.
+// Each chapter: name, act, map (0 Terra Firme: desert and the biomes around it, 1 beach, 2 abyss), the pose index players start at, and its steps.
 // Step kinds:
 //   say: [[speaker, line], ...]           subtitles, one after the other
 //   go: [x, z], r                          someone reaches the place
@@ -16,6 +16,9 @@
 //   npc: [x, z]                            Iara Voss walks in
 //   end: 1                                 the ending, picked by trust and choices
 // Enemy kinds: 0 Enxame, 1 Sentinela, 2 Rastreador, 3 Colosso, 4 Desligador, 5 Eco Corrompido, 6 Iara Voss (npc)
+// Terra Firme biomes [x, z, full radius, edge radius, name]: KEEP IN SYNC with BIO in src/quality.js
+export const BIO = [[76, -88, 34, 60, 'Vale da Colheita'], [-12, -124, 36, 62, 'Serra do Cume'], [-92, -80, 34, 58, 'Mata Fechada'],
+  [-90, 84, 34, 58, 'Manguezal'], [55, 98, 36, 62, 'Cidade em Ruínas']];
 export const CHAPTERS = [
   // ------------------------------------------------------------------ Act I: the Silicon Desert
   { n: 'Despertar', act: 'Ato I · Deserto de Silício', map: 0, spawn: 0, steps: [
@@ -87,11 +90,67 @@ export const CHAPTERS = [
     { fix: [[-128, -22], [-112, 26]], work: 10, hue: 0.12, x: 'Recupere as peças do núcleo de SOL (segure E)', spawn: { pool: [[4, 3], [0, 2]], max: 5, every: 4 } },
     { say: [
       ['SOL', 'Minhas peças... Vocês atravessaram o capim para trazê-las de volta.'],
-      ['ECO', 'Agora sim. MARÉ nos espera na costa.']] },
+      ['ECO', 'Agora sim. Além das dunas tem um vale verde, e a Mente que cuida dele está pedindo ajuda.']] },
     { trust: 4, x: 'SOL recuperou o núcleo' },
   ] },
-  // ------------------------------------------------------------------ Act II: the Broken Coast
-  { n: 'Casamatas', act: 'Ato II · Costa Partida', map: 1, spawn: 0, steps: [
+  // ------------------------------------------------------------------ Act II: the green lands around the desert
+  { n: 'A Colheita de GAIA', act: 'Ato II · Terras Verdes', map: 0, spawn: 6, steps: [
+    { say: [
+      ['ECO', 'Além das dunas o deserto vira campo. É o Vale da Colheita, onde vive GAIA, a Mente das plantações.'],
+      ['ECO', 'Os Desligadores cortaram a irrigação do vale. Sem água, GAIA está morrendo devagar.']] },
+    { go: [72, -88], r: 12, x: 'Vá até o Vale da Colheita' },
+    { say: [
+      ['GAIA', 'Mais humanos no meu vale. Vieram queimar o que sobrou?'],
+      ['ECO', 'Viemos religar suas bombas de água, GAIA.']] },
+    { fix: [[60, -104], [92, -82], [84, -110]], work: 10, hue: 0.3, x: 'Religue as bombas de irrigação (segure E)', spawn: { pool: [[4, 3], [0, 2]], max: 5, every: 4 } },
+    { say: [['GAIA', 'A água está correndo de novo... Os Desligadores vão voltar para cortá-la.']] },
+    { hold: 45, at: [78, -96], x: 'Proteja o vale enquanto a água volta', spawn: { pool: [[4, 3], [0, 2], [2, 1]], max: 7, every: 3 },
+      ally: 56, allyK: 0, allyMsg: ['GAIA', 'Meus drones de colheita ainda voam. Eles são de vocês.'] },
+    { say: [
+      ['GAIA', 'Faz onze anos que ninguém cuidava das minhas plantações. Obrigada.'],
+      ['GAIA', 'Voss tem uma antena na Serra do Cume. É de lá que ela comanda os drones da região.']] },
+    { trust: 5, x: 'GAIA voltou a cultivar' },
+  ] },
+  { n: 'O Cume', act: 'Ato II · Terras Verdes', map: 0, spawn: 7, steps: [
+    { say: [
+      ['ECO', 'A Serra do Cume. A antena de Voss fica lá no topo.'],
+      ['ECO', 'Se alinharmos os refletores, a antena passa a falar com as Mentes, não com os Desligadores.']] },
+    { go: [-12, -116], r: 14, x: 'Suba a serra até a antena' },
+    { wave: [[1, 2], [0, 3]], at: [-12, -120], x: 'Derrube as Sentinelas da antena' },
+    { say: [['ECO', 'Os refletores vão piscar numa ordem. Repita a sequência apertando E em cada um.']] },
+    { puzzle: [[-24, -120], [-6, -130], [-17, -133], [4, -124]], len: [3, 4], hue: 0.6, x: 'Alinhe os refletores da antena', err: [[1, 1]] },
+    { say: [
+      ['VOSS', 'Religador, você não sabe o que está ligando. Artilharia, derrubem aquela antena!'],
+      ['ECO', 'Bombardeio de novo! Não fiquem parados!']] },
+    { art: 25, x: 'Sobreviva ao bombardeio na serra' },
+    { say: [['ECO', 'A antena aguentou. Pelo que ela captou, Voss tem um acampamento na Mata Fechada.']] },
+    { trust: 4, x: 'A antena agora fala com as Mentes' },
+  ] },
+  { n: 'Acampamento de Voss', act: 'Ato II · Terras Verdes', map: 0, spawn: 8, steps: [
+    { say: [['ECO', 'A Mata Fechada. Pouca luz e muito esconderijo. Fiquem atentos.']] },
+    { go: [-84, -74], r: 12, x: 'Encontre o acampamento na mata' },
+    { say: [['VOSS', 'Acharam meu acampamento. Ótimo. Desligadores, ninguém sai vivo da mata.']] },
+    { wave: [[4, 4], [2, 1]], at: [-94, -84], x: 'Resista ao ataque no acampamento' },
+    { fix: [[-104, -90], [-88, -98]], work: 10, hue: 0.12, x: 'Copie os arquivos de Voss (segure E)', spawn: { pool: [[4, 2], [2, 1]], max: 4, every: 5 } },
+    { say: [
+      ['ECO', 'Os arquivos falam de um laboratório no Manguezal, de antes da guerra.'],
+      ['ECO', 'Tem um registro com o meu nome lá dentro. Eu preciso ver.']] },
+    { trust: 3, x: 'Os arquivos de Voss foram copiados' },
+  ] },
+  { n: 'Raízes', act: 'Ato II · Terras Verdes', map: 0, spawn: 9, steps: [
+    { say: [['ECO', 'O Manguezal. Embaixo da lama fica o laboratório dos arquivos.']] },
+    { go: [-88, 80], r: 12, x: 'Entre no Manguezal' },
+    { say: [['ECO', 'Os terminais guardam a ordem em que me montaram. Me ajude a lembrar.']] },
+    { puzzle: [[-98, 76], [-82, 88], [-100, 92], [-86, 100]], len: [3, 4, 5], hue: 0.45, x: 'Reconstrua a memória de ECO', err: [[0, 2]] },
+    { say: [
+      ['ECO', 'O meu primeiro registro está aqui... mas está criptografado. Não sei o que eu era antes de acordar.'],
+      ['ECO', 'Desligadores chegando pela lama! Segurem o laboratório até a cópia terminar!']] },
+    { hold: 40, at: [-92, 88], x: 'Defenda o laboratório', spawn: { pool: [[0, 3], [2, 1], [4, 2]], max: 6, every: 3 } },
+    { say: [['ECO', 'Cópia concluída. MARÉ, a Mente das águas, deve saber ler isso. O sinal dela vem da costa.']] },
+    { trust: 4, x: 'ECO guardou o próprio registro' },
+  ] },
+  // ------------------------------------------------------------------ Act III: the Broken Coast and the ruined city
+  { n: 'Casamatas', act: 'Ato III · Costa Partida', map: 1, spawn: 0, steps: [
     { say: [
       ['ECO', 'A Costa Partida. Os Desligadores transformaram as velhas casamatas numa fortaleza.'],
       ['ECO', 'O retransmissor de MARÉ fica nas casamatas, no alto da falésia. Temos que atravessar a praia.'],
@@ -104,7 +163,7 @@ export const CHAPTERS = [
       ['ECO', 'MARÉ! Somos nós: ECO e um Religador.'],
       ['MARÉ', 'Um humano. Os humanos envenenaram meus rios para me calar.']] },
   ] },
-  { n: 'O Acordo de MARÉ', act: 'Ato II · Costa Partida', map: 1, spawn: 4, steps: [
+  { n: 'O Acordo de MARÉ', act: 'Ato III · Costa Partida', map: 1, spawn: 4, steps: [
     { say: [
       ['MARÉ', 'Façamos um acordo. Minhas comportas estão travadas e o mar está engolindo a costa.'],
       ['MARÉ', 'Escutem o ritmo das ondas e destravem as comportas na mesma cadência.']] },
@@ -116,7 +175,9 @@ export const CHAPTERS = [
     { say: [['MARÉ', 'As águas obedecem de novo. Vocês cumpriram a parte de vocês.']] },
     { trust: 8, x: 'MARÉ aceitou o acordo' },
   ] },
-  { n: 'A Revelação de ECO', act: 'Ato II · Costa Partida', map: 1, spawn: 4, steps: [
+  { n: 'A Revelação de ECO', act: 'Ato III · Cidade em Ruínas', map: 0, spawn: 10, steps: [
+    { say: [['ECO', 'De volta à terra firme. A transmissão de Voss vem da Cidade em Ruínas.']] },
+    { go: [52, 92], r: 14, x: 'Vá até a praça da Cidade em Ruínas' },
     { say: [
       ['VOSS', 'Religador. Você sabe o que carrega no Elo?'],
       ['VOSS', 'ECO é o Protocolo Cinza. A arma que escrevemos para matar as Mentes, feita do próprio código delas.'],
@@ -132,15 +193,15 @@ export const CHAPTERS = [
         ['ECO', 'Obrigada... por escolher a mim.'],
         ['MARÉ', 'Um humano que protege uma máquina. Talvez ainda haja esperança.'],
         ['VOSS', 'Então vão cair junto com ela. Soltem o Colosso!']] }] } } },
-    { boss: 3, at: [20, 60], x: 'Derrube o Colosso' },
+    { boss: 3, at: [52, 96], x: 'Derrube o Colosso' },
     { say: [
       ['VOSS', 'Basta. Iniciem o Protocolo Cinza 2.0.'],
       ['RÁDIO', 'Todas as redes estão caindo... as barragens de MARÉ se romperam!'],
-      ['MARÉ', 'O deserto... está afundando no mar.'],
+      ['MARÉ', 'A terra firme... está afundando no mar.'],
       ['MEMÓRIA', 'Venham para baixo, para o Abismo. Eu guardo o que restou.']] },
   ] },
-  // ------------------------------------------------------------------ Act III: the Abyss
-  { n: 'A Descida', act: 'Ato III · O Abismo', map: 2, spawn: 5, steps: [
+  // ------------------------------------------------------------------ Act IV: the Abyss
+  { n: 'A Descida', act: 'Ato IV · O Abismo', map: 2, spawn: 5, steps: [
     { say: [
       ['MEMÓRIA', 'Sou MEMÓRIA. Guardo tudo o que humanos e máquinas fizeram juntos, e tudo o que fizeram uns aos outros.'],
       ['MEMÓRIA', 'O Protocolo Cinza 2.0 está apagando minhas lembranças. Desçam pelos cânions inundados.']] },
@@ -154,7 +215,7 @@ export const CHAPTERS = [
       ['MEMÓRIA', 'O Coração da rede fica no fundo, ao sul. Voss está lá.']] },
     { trust: 6, x: 'MEMÓRIA recuperou suas lembranças' },
   ] },
-  { n: 'O Coração', act: 'Ato III · O Abismo', map: 2, spawn: 0, steps: [
+  { n: 'O Coração', act: 'Ato IV · O Abismo', map: 2, spawn: 0, steps: [
     { go: [-26, -92], r: 14, x: 'Nade até o Coração da rede' },
     { fix: [[-34, -96], [-18, -96], [-31, -107], [-20, -106]], work: 9, hue: 0.78, x: 'Religue os núcleos do Coração', spawn: { pool: [[0, 3], [1, 1], [2, 2], [4, 1]], max: 7, every: 3 } },
     { if: 'ecoGiven',
@@ -162,7 +223,7 @@ export const CHAPTERS = [
       else: [{ say: [['VOSS', 'Copiei ECO a partir do Protocolo. A cópia não tem escrúpulos.'], ['ECO', 'Aquela coisa tem a minha voz... mas não sou eu.']] }] },
     { boss: 5, at: [-26, -100], x: 'Derrote o Eco Corrompido' },
   ] },
-  { n: 'Religação', act: 'Ato III · O Abismo', map: 2, spawn: 2, steps: [
+  { n: 'Religação', act: 'Ato IV · O Abismo', map: 2, spawn: 2, steps: [
     { say: [['MEMÓRIA', 'O Coração só volta a bater se todos tocarem nele ao mesmo tempo. Cada um num terminal.']] },
     { sync: [[-34, -96], [-18, -96], [-31, -107], [-20, -106]], hold: 6, hue: 0.78, x: 'Segurem E juntos nos terminais', spawn: { pool: [[0, 2], [2, 1]], max: 3, every: 7 } },
     { npc: [-26, -90] },

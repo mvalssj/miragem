@@ -33,7 +33,9 @@ const CLEARS = [
   [0, -45, 0, 35, 22, 10], [0, -86, 0, -86, 46, 12], [42, 24, 74, 6, 22, 10], [72, -26, 72, -26, 26, 10],
   [-60, -36, -60, 36, 13, 8], [-60, 42, -18, 46, 12, 8], [4, 58, 8, 100, 24, 10], [-34, -74, -56, -46, 11, 8],
 ];
-const savW = (x, z) => DESERT ? sstep(-70, -102, x + 8 * sin(z * 0.05) + 5 * sin(z * 0.13 + 1)) * sstep(100, 70, abs(z)) : 0;
+const savW = (x, z) => (DESERT ? bioJS(x, z)[5] : 0);
+// how much of (x, z) belongs to the green / built biomes (not desert, not savanna)
+const odd = (x, z) => { if (!DESERT) return 0; const B = bioJS(x, z); return max(0, 1 - B[6] - B[5]); };
 const PURPLE = [6, 84];
 const zoneP = (x, z) => (BEACH ? 0 : sstep(44, 26, hypot(x - PURPLE[0], z - PURPLE[1])));
 const MAGENTA = [[14, 6, 13], [-4, 20, 9], [6, 84, 30], [-58, 8, 10], [50, 30, 12], [8, -70, 10], [-12, -98, 9], [-36, 44, 9], [-46, -60, 9], [24, 42, 8], [-56, 26, 9], [-44, 38, 8], [-10, 44, 8], [12, 24, 8], [-50, -45, 8]];
@@ -41,7 +43,7 @@ const magAt = (x, z) => {
   if (BEACH) return 0;
   let m = sstep(0.54, 0.66, fbm(x * 0.03, 7, z * 0.03, 3)) * 0.9;
   for (const p of MAGENTA) m = max(m, sstep(p[2], p[2] * 0.45, hypot(x - p[0], z - p[1])));
-  return m * sstep(0.3, 0.55, fbm(x * 0.17, 1, z * 0.17, 2) + m * 0.25);
+  return m * sstep(0.3, 0.55, fbm(x * 0.17, 1, z * 0.17, 2) + m * 0.25) * (1 - odd(x, z));
 };
 
 function primBuffer() {
@@ -166,7 +168,7 @@ function makeWorld(D, T, flyPts, POSES) {
   rseed(1);
   const tryColumn = (x, z, kind, force, dens = 1) => {
     const key = floor(x / 5.5) * 4096 + floor(z / 5.5);
-    if (occ.has(key)) return;
+    if (occ.has(key) || odd(x, z) > 0.35) return;
     const f = floorsAt(x, z); const c = [];
     for (let i = 0; i < f.length; i += 2) if (f[i + 1] > 9) c.push(i);
     if (!c.length) return;
@@ -204,7 +206,7 @@ function makeWorld(D, T, flyPts, POSES) {
     const k = pickV(), x = T.wp[k], y = T.wp[k + 1], z = T.wp[k + 2], ny = T.wn[k + 1];
     if (hypot(x, z) > 172 || y > -6 || (BEACH && y < -40)) continue;
     const h = hot(x, z), zp = zoneP(x, z), u = rnd();
-    if (nearFly(x, y, z, 4) || hypot(x + 1, z - 2) < 9 || nearPose(x, z, 8)) continue;
+    if (nearFly(x, y, z, 4) || hypot(x + 1, z - 2) < 9 || nearPose(x, z, 8) || (ny > 0.6 && odd(x, z) > 0.5)) continue;
     if (ny > 0.75 && u < 0.10 * h) cluster(x, y, z, 14 + rnd() * 20 | 0, 2, 0.6, 1.8, 0.04, 0.08, 0.7, 1.2);
     else if (ny > 0.6 && u < 0.10 * h + 0.07 * max(zp, h * 0.4)) cluster(x, y, z, 14 + rnd() * 18 | 0, zp > 0.4 ? 3 : 4, 0.5, 1.6, 0.05, 0.1, 0.9, 1);
     else if (ny < -0.35 && u < 0.5 * max(zp, 0.2)) { // hanging fronds
@@ -233,7 +235,19 @@ function makeWorld(D, T, flyPts, POSES) {
     if (ny < 0.72) continue;
     const x = T.wp[k] + rr(-0.45, 0.45), z = T.wp[k + 2] + rr(-0.45, 0.45), y = T.wp[k + 1];
     if (hypot(x, z) > 170 || nearPose(x, z) || (BEACH && y < -40)) continue;
-    const m = magAt(x, z), zp = zoneP(x, z), u = rnd(), sv = savW(x, z);
+    const m = magAt(x, z), zp = zoneP(x, z), u = rnd(), B = DESERT ? bioJS(x, z) : null, sv = B ? B[5] : 0;
+    if (B && B[6] + B[5] < 0.8) {
+      // the green biomes: crops in the valley, ferns in the forest, sparse tufts on the mountain, reeds in the mangrove, weeds in the city
+      const rv = rnd();
+      if (rv < B[0] && y < -44.6) {
+        const sc = (x * 0.8 + z * 0.6) * 0.085, gold = fract(floor(sc) * 0.618 + 0.2) > 0.45, row = abs(fract((x * 0.6 - z * 0.8) * 1.4) - 0.5);
+        if (row > 0.12 && fract(sc) > 0.05 && u < 0.85) for (let j = 0; j < 3; j++) leaf(small, x + rr(-0.12, 0.12), y - 0.05, z + rr(-0.12, 0.12), gold ? rr(0.6, 1.05) : rr(0.25, 0.5), rnd() * TAU, rr(0.05, 0.35), rr(0.03, 0.06), 0, gold ? 2 : 0, rnd(), rnd(), rr(0.3, 0.7));
+      } else if (rv < B[0] + B[2]) { if (u < 0.55) for (let j = 0, n = 3 + (rnd() * 4 | 0); j < n; j++) leaf(small, x, y - 0.05, z, rr(0.4, 1.1), rnd() * TAU, rr(0.5, 1.2), rr(0.08, 0.15), 0, rnd() < 0.75 ? 0 : 7, rnd(), rnd(), rr(0.4, 0.8)); }
+      else if (rv < B[0] + B[2] + B[1]) { if (u < 0.2 && y < -30) for (let j = 0; j < 3; j++) leaf(small, x + rr(-0.1, 0.1), y - 0.05, z + rr(-0.1, 0.1), rr(0.2, 0.5), rnd() * TAU, rr(0.1, 0.7), rr(0.04, 0.07), 0, rnd() < 0.5 ? 7 : 2, rnd(), rnd(), rr(0.3, 0.7)); }
+      else if (rv < B[0] + B[2] + B[1] + B[3]) { if (u < 0.45) for (let j = 0; j < 4; j++) leaf(small, x + rr(-0.1, 0.1), y - 0.05, z + rr(-0.1, 0.1), rr(0.5, 1.2), rnd() * TAU, rr(0.02, 0.25), rr(0.03, 0.05), 0, 7, rnd(), rnd(), rr(0.3, 0.7)); }
+      else if (u < 0.12 && y < -44.4) for (let j = 0; j < 3; j++) leaf(small, x + rr(-0.1, 0.1), y - 0.05, z + rr(-0.1, 0.1), rr(0.15, 0.45), rnd() * TAU, rr(0.1, 0.8), rr(0.04, 0.08), 0, rnd() < 0.6 ? 7 : 2, rnd(), rnd(), rr(0.3, 0.7));
+      continue;
+    }
     if (sv > 0.02 && u < sv * 0.42) for (let j = 0; j < 2; j++) leaf(small, x + rr(-0.15, 0.15), y - 0.05, z + rr(-0.15, 0.15), rr(0.35, 0.95), rnd() * TAU, rr(0.05, 0.55), rr(0.04, 0.07), 0, rnd() < 0.8 ? 2 : 7, rnd(), rnd(), rr(0.3, 0.7));
     else if (m > 0.3 && u < m * 0.9) for (let j = 0; j < 4; j++) leaf(small, x + rr(-0.1, 0.1), y - 0.05, z + rr(-0.1, 0.1), rr(0.12, 0.34), rnd() * TAU, rr(0.05, 0.75), rr(0.04, 0.08), 0, 5, rnd(), rnd(), rr(0.3, 0.7));
     else if (u < m * 0.9 + 0.5 * max(zp, hot(x, z)) * sstep(0.42, 0.6, fbm(x * 0.09, 9, z * 0.09, 2))) for (let j = 0; j < 3; j++) leaf(small, x + rr(-0.1, 0.1), y - 0.05, z + rr(-0.1, 0.1), rr(0.25, 0.7), rnd() * TAU, rr(0.1, 0.8), rr(0.05, 0.1), 0, 7, rnd(), rnd(), rr(0.3, 0.8));
@@ -333,7 +347,7 @@ function makeWorld(D, T, flyPts, POSES) {
   }
   for (let i = 0, made = 0; i < (BEACH || ABYSS ? 0 : 200000) && made < 170; i++) {
     const k = pickV(), x = T.wp[k], y = T.wp[k + 1], z = T.wp[k + 2];
-    if (T.wn[k + 1] < 0.9 || y > -24 || hypot(x, z) > 165 || nearFly(x, y, z, 4) || nearPose(x, z, 6) || kelpDens(x, z) > 0.3 || savW(x, z) > 0.3) continue;
+    if (T.wn[k + 1] < 0.9 || y > -24 || hypot(x, z) > 165 || nearFly(x, y, z, 4) || nearPose(x, z, 6) || kelpDens(x, z) > 0.3 || (DESERT && bioJS(x, z)[6] < 0.7)) continue;
     made++;
     solid(26 + (rnd() * 3 | 0), x, y - 0.3, z, rr(4.5, 10), qMul(qAxis(0, 1, 0, rnd() * TAU), qAxis(1, 0, 0, rr(-0.05, 0.05))), 4, rnd(), 1, 0);
   }
@@ -351,6 +365,52 @@ function makeWorld(D, T, flyPts, POSES) {
     for (let l = 0; l < 2; l++) for (let j = 0, n = 26 + (rnd() * 10 | 0); j < n; j++) {
       const a = rnd() * TAU, r = sqrt(rnd()) * R * 0.45;
       leaf(big, cx + cos(a) * r, cy - l * 0.45 + rr(-0.1, 0.1), cz + sin(a) * r, rr(1.4, 2.4) * (1 - l * 0.2), a + rr(-0.3, 0.3), rr(1.35, 1.62), rr(0.5, 0.8), 0, 0, rr(0.2, 0.9), rnd() * 0.7, rr(0.1, 0.3));
+    }
+  }
+  // --- trees of the green biomes: broadleaf giants in the forest, pines on the mountain, mangroves on arching roots,
+  // a few shade trees between the farmhouses
+  const ground = (x, z) => { const f = floorsAt(x, z); if (!f.length) return null; const y = f[f.length - 2]; return grad(x, y, z)[1] < 0.75 ? null : y; };
+  const inBld = (x, z, r) => HOUSES.some((h) => hypot(x - h[0], z - h[1]) < max(h[3], h[4]) + r) || SILOS.some((h) => hypot(x - h[0], z - h[1]) < h[2] + r) || TOWERS.some((t) => hypot(x - t[0], z - t[1]) < max(t[2], t[3]) * 1.42 + r);
+  const crown = (cx, cy, cz, R, n, type, droop) => {
+    for (let j = 0; j < n; j++) {
+      const a = rnd() * TAU, r = sqrt(rnd()) * R * 0.55, h = rr(-0.5, 0.5) * R * 0.5;
+      leaf(big, cx + cos(a) * r, cy + h, cz + sin(a) * r, rr(1.2, 2.2) * R / 3, a + rr(-0.6, 0.6), rr(droop, droop + 0.7), rr(0.45, 0.75), 0, type, rr(0.2, 0.9), rnd() * 0.7, rr(0.1, 0.4));
+    }
+  };
+  rseed(17);
+  if (DESERT) for (let i = 0, nf = 0, np = 0, nm = 0, nr = 0; i < 30000; i++) {
+    const a = rnd() * TAU, rad = sqrt(rnd()) * 147, x = cos(a) * rad, z = sin(a) * rad, B = bioJS(x, z), u = rnd();
+    if (nearPose(x, z, 6) || inBld(x, z, 3)) continue;
+    if (u < B[2] * 0.6 && nf < 110) {
+      const y = ground(x, z); if (y === null || y > -20) continue;
+      nf++;
+      const H = rr(9, 15), q = qMul(qAxis(0, 1, 0, rnd() * TAU), qAxis(0, 0, 1, -rr(0, 0.08)));
+      solid(29, x, y + 0.1, z, H, q, 6, rnd(), 1, 0);
+      const tp = qVec(q, [0.07 * H, H, 0]);
+      for (let t = 0; t < 3; t++) crown(x + tp[0] + rr(-1.2, 1.2), y + tp[1] - t * 2.2, z + tp[2] + rr(-1.2, 1.2), rr(3.2, 4.6) - t * 0.4, 30 + (rnd() * 12 | 0), t ? 7 : 0, 1.15);
+    } else if (u < B[1] * 0.5 && np < 70) {
+      const y = ground(x, z); if (y === null || y > -24) continue;
+      np++;
+      const H = rr(6, 10);
+      solid(29, x, y + 0.1, z, H * 0.9, qAxis(0, 1, 0, rnd() * TAU), 6, rnd(), 1, 0);
+      for (let t = 0; t < 6; t++) {
+        const ty = y + H * (0.3 + t * 0.12), R = (1 - t / 6) * 2.6 + 0.4;
+        for (let j = 0, n = 12 - t; j < n; j++) leaf(big, x, ty, z, R * rr(0.9, 1.15), j * TAU / n + rr(-0.2, 0.2) + t, rr(1.75, 2.1), rr(0.35, 0.5), 0, 7, rnd(), rnd() * 0.3, rr(0.05, 0.2));
+      }
+    } else if (u < B[3] * 0.55 && nm < 60) {
+      const y = ground(x, z); if (y === null) continue;
+      nm++;
+      const H = rr(3.2, 5);
+      // prop roots arching out from the trunk into the mud
+      for (let j = 0, n = 5 + (rnd() * 3 | 0); j < n; j++) { const a2 = j * TAU / n + rr(-0.3, 0.3); solid(29, x + cos(a2) * 1.4, y - 0.2, z + sin(a2) * 1.4, rr(1.8, 2.4), qMul(qAxis(0, 1, 0, -a2), qAxis(0, 0, 1, 0.75)), 6, rnd(), 1, 0); }
+      solid(29, x, y + 1, z, H, qAxis(0, 1, 0, rnd() * TAU), 6, rnd(), 1, 0);
+      crown(x, y + 1 + H, z, rr(3, 4), 40 + (rnd() * 12 | 0), 0, 1.3);
+    } else if (u < B[0] * 0.04 && nr < 16) {
+      const y = ground(x, z); if (y === null) continue;
+      nr++;
+      const H = rr(4, 6);
+      solid(29, x, y + 0.1, z, H, qAxis(0, 1, 0, rnd() * TAU), 6, rnd(), 1, 0);
+      crown(x, y + H, z, rr(2.8, 3.6), 44, 0, 1.2);
     }
   }
   // --- dust devils

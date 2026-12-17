@@ -13,7 +13,7 @@ const EKC = [
   { r: 0.45, npc: 1 },
 ];
 const ENAME = ['Enxame', 'Sentinela', 'Rastreador', 'Colosso', 'Desligador', 'Eco Corrompido', 'Iara Voss'];
-const SPC = { ECO: '#6fe3ff', SOL: '#ffcf5a', 'MARÉ': '#5aa8ff', 'MEMÓRIA': '#c58bff', VOSS: '#ff6b5a', 'RÁDIO': '#c9c9c9' };
+const SPC = { ECO: '#6fe3ff', SOL: '#ffcf5a', 'MARÉ': '#5aa8ff', 'MEMÓRIA': '#c58bff', VOSS: '#ff6b5a', 'RÁDIO': '#c9c9c9', GAIA: '#8fe36a' };
 const ROLE_TXT = [
   'Técnico: religa nós e reprograma drones 2× mais rápido; EMP recarrega em 10 s.',
   'Sentinela: 150 de vida, recebe 20% menos dano e causa 25% mais.',
@@ -281,10 +281,11 @@ function compass(dt) {
     let t = objS.mk; if (!t && objS.n) for (const n of objS.n) if (n[3] !== 2) { t = n; break; }
     if (t) put(to(t[0], t[2]), `◆ ${dist(t[0], t[2])} m`, 'ob', true);
   }
-  for (const p of players.values()) if (p.alive) put(to(p.x, p.z), `${p.name || '?'} · ${dist(p.x, p.z)} m`, 'pl', true);
+  // teammates: name, distance and, once far away on Terra Firme, the region they are in
+  for (const p of players.values()) if (p.alive) { const d = dist(p.x, p.z); put(to(p.x, p.z), `${p.name || '?'} · ${d} m${DESERT && d > 50 ? ` · ${bioName(p.x, p.z)}` : ''}`, 'pl', true); }
   for (; i < cmpS.length; i++) if (!cmpS[i].hidden) cmpS[i].hidden = true;
   // the region you are in, announced when you cross into another
-  const sv = savW(F[CX], F[CZ]), n = BEACH ? 'Costa Partida' : ABYSS ? 'O Abismo' : sv > 0.6 || (rgnN === 'Savana Dourada' && sv > 0.4) ? 'Savana Dourada' : 'Deserto de Silício';
+  const n = bioName(F[CX], F[CZ], rgnN);
   if (n !== rgnN) { if (rgnN) { rgnEl.textContent = n; rgnEl.className = 'on'; rgnT = 4; } rgnN = n; }
   if (rgnT > 0 && (rgnT -= dt) <= 0) rgnEl.className = '';
 }

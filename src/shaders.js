@@ -31,15 +31,19 @@ struct U { n: vec4u, o: vec4f, c: vec4u };
 @group(0) @binding(0) var<uniform> u: U;
 @group(0) @binding(1) var<storage, read_write> D: array<f32>;
 @group(0) @binding(2) var<storage, read> P: array<vec4f>;
-fn savW(p: vec2f) -> f32 { return ${DESERT ? 'ss(-70., -102., p.x + 8. * sin(p.y * .05) + 5. * sin(p.y * .13 + 1.)) * ss(100., 70., abs(p.y))' : '0.'}; }
-fn smax(a: f32, b: f32, k: f32) -> f32 { let h = max(k - abs(a - b), 0.) / k; return max(a, b) + h * h * k * .25; }
+${W_BIO}fn smax(a: f32, b: f32, k: f32) -> f32 { let h = max(k - abs(a - b), 0.) / k; return max(a, b) + h * h * k * .25; }
 fn smin(a: f32, b: f32, k: f32) -> f32 { return -smax(-a, -b, k); }
 fn seg2(p: vec2f, a: vec2f, b: vec2f) -> f32 { let pa = p - a; let ba = b - a; let h = clamp(dot(pa, ba) / max(dot(ba, ba), 1e-4), 0., 1.); return length(pa - ba * h); }
 fn seg3(p: vec3f, a: vec3f, b: vec3f) -> f32 { let pa = p - a; let ba = b - a; let h = clamp(dot(pa, ba) / max(dot(ba, ba), 1e-4), 0., 1.); return length(pa - ba * h); }
-fn densD(p: vec3f) -> f32 {
+${W_BLD}fn densD(p: vec3f) -> f32 {
   let w = vec3f(fbm(p * .04 + 11., 3), fbm(p * .04 + 47., 3), fbm(p * .04 + 83., 3)) - .5;
   let q = p + w * vec3f(15., 6., 15.);
-  let g0 = -45.5 + 7. * (fbm(vec3f(q.xz * .011, 3.), 4) - .5) + 1.6 * (fbm(vec3f(q.xz * .07, 9.), 3) - .5);
+  let bi = bio(p.xz);
+  // farmland, city and mangrove are flat; the mangrove sits lower, wet mud cut by shallow channels
+  let flat = min(1., bi.r + bi.c + bi.g); let nomesa = min(1., flat + bi.f);
+  let g0r = -45.5 + 7. * (fbm(vec3f(q.xz * .011, 3.), 4) - .5) + 1.6 * (fbm(vec3f(q.xz * .07, 9.), 3) - .5);
+  let gfl = -45.3 + .5 * (fbm(vec3f(q.xz * .05, 21.), 2) - .5) - bi.g * (1.1 + 1.1 * ss(.5, .62, fbm(vec3f(q.xz * .045, 23.), 3)));
+  let g0 = mix(g0r, gfl, flat);
   let tn = 3. * (fbm(vec3f(q.xz * .09, 2.), 3) - .5);
   var dm = -1e3; var de = 1e3;
   var k = 0u;
@@ -51,6 +55,7 @@ fn densD(p: vec3f) -> f32 {
     dm = smax(dm, smin(-e, b.y + tn - p.y, 3.), 2.5);
     de = min(de, e);
   }
+  dm -= 90. * nomesa; de += 90. * nomesa;
   var clr = 0.;
   let kc = (u.c.x + u.c.y + u.c.z) * 2u;
   for (var i = 0u; i < u.c.w; i++) {
@@ -60,11 +65,17 @@ fn densD(p: vec3f) -> f32 {
   let rad = length(p.xz) + w.x * 14.;
   let n = fbm(vec3f(q.xz * .0125, 1.7), 4);
   let ring = ss(156., 172., rad);
-  let sv = savW(p.xz);
-  let plat = max(ss(.5, .565, n) * (1. - clr) * (1. - sv), ring);
+  let sv = bi.s;
+  let plat = max(ss(.5, .565, n) * (1. - clr) * (1. - sv) * (1. - nomesa) * (1. - bi.m), ring);
   let th = g0 + plat * mix(26. + 17. * fbm(vec3f(q.xz * .03, 5.), 2), 60., ring);
   var d = smax(g0 + 4.5 * ss(10., 0., de) + sv * 2.2 * (fbm(vec3f(q.xz * .025, 13.), 2) - .5) - p.y, dm, 3.);
   d = smax(d, (th - p.y) * .7, 3.);
+  if (bi.m > .001) {
+    // Serra do Cume: a ridge of peaks around a flat summit where the antenna stands
+    let mt = ss(64., 13., bi.md);
+    let mh = 33. * mt * sqrt(mt) + 9. * ss(62., 22., bi.md) * (fbm(vec3f(q.xz * .03, 31.), 3) - .5) * ss(13., 22., bi.md);
+    d = smax(d, (g0 + mh * min(1., bi.m * 1.6) - p.y) * .75, 4.);
+  }
   k = u.c.x * 2u;
   for (var i = 0u; i < u.c.y; i++) {
     let a = P[k]; let b = P[k + 1u]; k += 2u;
@@ -74,13 +85,19 @@ fn densD(p: vec3f) -> f32 {
     d = smax(d, b.y - length(vec2f(length(r.xy) - b.x, r.z)), 1.5);
   }
   let hg = p.y - g0;
-  let rk = mix(.25, 1., ss(.5, 5., hg));
+  let rk = mix(.25, 1., ss(.5, 5., hg)) * (1. - .85 * flat);
   d += rk * ((.5 - wor(p * .17 + w * 2.)) * 3.4 + (.5 - wor(p * .41 + 7.)) * 1.3 + (fbm(p * .3, 3) - .5) * 2.2);
   d += rk * 2.2 * (abs(fract(p.y * .21 + w.y * 2.2) - .5) - .25);
   for (var i = 0u; i < u.c.z; i++) {
     let a = P[k]; let b = P[k + 1u]; k += 2u;
     d = smin(d, seg3(p + w * 2., a.xyz, b.xyz) - a.w, 2.);
   }
+${DESERT ? `  if (bi.r > .01 && p.y < -30.) { d = max(d, -rural(p)); }
+  if (bi.c > .01 && p.y < -12.) {
+    // rubble heaps along the streets, then the buildings
+    d = max(d, (-45.6 + 1.8 * ss(.55, .8, fbm(vec3f(p.xz * .08, 41.), 3)) * bi.c - p.y) * .8);
+    d = max(d, -city(p));
+  }` : ''}
   return min(d, 3. - p.y);
 }
 ${BEACH ? W_BEACH + `
@@ -239,8 +256,7 @@ const TAU = 6.2831853;
 const LOW = ${LV > 1};
 fn sat(x: f32) -> f32 { return clamp(x, 0., 1.); }
 fn ss(a: f32, b: f32, x: f32) -> f32 { let t = clamp((x - a) / (b - a), 0., 1.); return t * t * (3. - 2. * t); }
-fn savW(p: vec2f) -> f32 { return ${DESERT ? 'ss(-70., -102., p.x + 8. * sin(p.y * .05) + 5. * sin(p.y * .13 + 1.)) * ss(100., 70., abs(p.y))' : '0.'}; }
-fn ign(p: vec2f) -> f32 { return fract(52.9829189 * fract(dot(p, vec2f(.06711056, .00583715)))); }
+${W_BIO}fn ign(p: vec2f) -> f32 { return fract(52.9829189 * fract(dot(p, vec2f(.06711056, .00583715)))); }
 fn hs(x: f32) -> f32 { return fract(sin(x * 127.1) * 43758.5453); }
 fn sg(z: f32) -> vec3f { return mix(SIG, vec3f(.0085, .0080, .0072), z); }
 fn fin(c: vec3f) -> vec4f { return vec4f(min(max(c, vec3f(0.)), vec3f(40.)), 1.); }
@@ -299,7 +315,8 @@ fn amb(p: vec3f, n: vec3f, sky: f32, z: f32) -> vec3f {
   let up = n.y * .5 + .5;
   let sk = mix(${M3('vec3f(.30, .42, .66)', 'vec3f(.42, .47, .54)', 'vec3f(.18, .44, .58)')}, vec3f(.42, .34, .70), z);
   let gr = mix(${M3('vec3f(.46, .27, .14)', 'vec3f(.34, .32, .27)', 'vec3f(.10, .17, .21)')}, vec3f(.36, .22, .30), z);
-  let gr2 = mix(gr, vec3f(.30, .29, .15), savW(p.xz));
+  let bi = bio(p.xz);
+  let gr2 = mix(gr, vec3f(.30, .29, .15), bi.s) * (1. - bi.r - bi.m - bi.f - bi.g - bi.c) + vec3f(.24, .26, .12) * (bi.r + bi.f) + vec3f(.30, .30, .30) * (bi.m + bi.c) + vec3f(.14, .15, .10) * bi.g;
   return mix(gr2, sk, up) * (.28 + .72 * sky) * (.55 + .45 * up) + vec3f(.012, .008, .006);
 }
 fn zone(p: vec3f) -> f32 { return mix(g.sun.w, textureSampleLevel(tM, sC, p.xz / 384. + .5, 0.).b, .2); }
@@ -396,11 +413,51 @@ fn tri(p: vec3f, n: vec3f, s: f32) -> TP {
       bump = mix(1.7, .5, sand);
 ${DESERT ? `      {
         // the savanna: past the west canyon the sand gives way to dry grass
-        let sv = savW(i.wp.xz);
+        let bi = bio(i.wp.xz);
+        let sv = bi.s;
         let gk = sv * ss(.45, .8, n0.y) * sat(.75 + (B.c - .5) * 1.4);
         let gc = mix(mix(vec3f(.40, .33, .14), vec3f(.50, .42, .18), B.h), vec3f(.22, .26, .10), ss(.55, .8, A.c)) * (.72 + .38 * C.h);
         alb = mix(alb, gc, gk); alb = mix(alb, alb * vec3f(.88, .94, .9), sv * (1. - gk) * .6);
         flu *= 1. - sv; bump = mix(bump, 1.1, gk);
+        let ob = bi.r + bi.m + bi.f + bi.g + bi.c;
+        if (ob > .002) {
+          let y = i.wp.y; let up = ss(.5, .8, n0.y);
+          let bld = ss(-44.7, -44.2, y) * (1. - ss(.9, .97, n0.y) * ss(-43., -44., y));
+          let tex = (.78 + .3 * B.h) * (.9 + .2 * C.h);
+          // Vale da Colheita: crop strips, green and ripe gold, dirt lanes between; whitewashed walls, terracotta roofs
+          let sc = (i.wp.x * .8 + i.wp.z * .6) * .085;
+          let rowv = abs(fract((i.wp.x * .6 - i.wp.z * .8) * 1.4) - .5);
+          var fld = mix(vec3f(.15, .25, .06), vec3f(.52, .41, .15), step(.45, fract(floor(sc) * .618 + .2))) * (.75 + .4 * ss(.1, .35, rowv)) * tex;
+          fld = mix(fld, vec3f(.36, .26, .16) * tex, ss(.08, .0, abs(fract(sc) - .02)) + (1. - up) * .6);
+          var wal = mix(vec3f(.80, .76, .68), vec3f(.52, .46, .38), ss(-44., -45., y) * .7) * (.85 + .2 * B.h);
+          wal = mix(wal, vec3f(.58, .24, .12) * (.8 + .3 * B.h) * (.85 + .25 * step(.5, fract(y * 3.3))), step(.42, on.y) * ss(-42.6, -42.2, y));
+          let cR = mix(fld, wal, bld);
+          // Serra do Cume: grey granite, thin grass in the hollows, snow on the flat high ground
+          var cM = mix(vec3f(.32, .31, .30), vec3f(.50, .49, .47), A.c) * (.5 + .8 * hgt) * (1. - .35 * ss(.55, .78, sk.a * .7 + sk2.b * .5) * (1. - abs(n0.y)));
+          cM = mix(cM, mix(vec3f(.17, .22, .09), vec3f(.30, .30, .14), B.h) * tex, flt * ss(-30., -36., y) * ss(.4, .6, B.c + .2));
+          let snow = flt * ss(-29. + 3. * (B.c - .5), -27. + 3. * (B.c - .5), y);
+          cM = mix(cM, vec3f(.86, .89, .94) * (.9 + .12 * C.h), snow);
+          // Mata Fechada: leaf litter and moss on everything
+          var cF = mix(vec3f(.16, .11, .06), vec3f(.07, .13, .04), ss(.4, .65, B.c + A.h * .4)) * tex;
+          cF = mix(cF, mix(vec3f(.20, .20, .18), vec3f(.09, .15, .05), ss(.3, .6, sk.a)) * (.5 + .8 * hgt), (1. - up) * .8);
+          // Manguezal: dark mud, glossy where water stands
+          let pud = ss(-46.6, -47.1, y) * up;
+          let cG = mix(mix(vec3f(.15, .12, .08), vec3f(.09, .08, .06), B.h) * tex, vec3f(.04, .055, .05), pud);
+          // Cidade em Ruínas: cracked asphalt, lane marks, soot-streaked concrete, rust on the wrecks
+          var asf = mix(vec3f(.10, .10, .11), vec3f(.19, .18, .17), ss(.4, .7, B.c)) * tex;
+          asf = mix(asf, vec3f(.05), ss(.66, .7, sk2.a) * .8);
+          asf = mix(asf, vec3f(.62, .55, .30) * .7, ss(.06, .0, abs(fract(i.wp.x * .05) - .5)) * step(.5, fract(i.wp.z * .25)) * .7);
+          var con = mix(vec3f(.46, .45, .42), vec3f(.32, .31, .29), ss(.4, .7, big2)) * (.75 + .35 * B.h);
+          con = mix(con, vec3f(.07, .06, .06), ss(.45, .75, sk.a * .6 + sk2.b * .5) * ss(.4, 0., abs(n0.y)) * .7);
+          con = mix(con, vec3f(.34, .17, .08) * (.7 + .4 * B.h), ss(-44.3, -44.6, y) * ss(.6, .75, C.c));
+          let cC = mix(asf, con, bld);
+          let bc = (cR * bi.r + cM * bi.m + cF * bi.f + cG * bi.g + cC * bi.c) / ob;
+          let ow = min(1., ob * 1.15);
+          alb = mix(alb, bc, ow);
+          sand *= 1. - ow; flu *= 1. - ow; sgro *= 1. - ow * (1. - bi.m);
+          bump = mix(bump, mix(1.2, .55, bld * (bi.r + bi.c) / ob), ow);
+          gloss = mix(gloss, .1 + .65 * pud * bi.g / ob + .25 * snow * bi.m / ob, ow);
+        }
       }` : ''}
     }
 ${BEACH ? `    {

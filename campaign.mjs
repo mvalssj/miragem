@@ -4,7 +4,7 @@
 // lowest ground: walkers stand on it, flyers hover above it (over a wall, the wall's top is the only ground there).
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import path from 'node:path';
-import { CHAPTERS, ending } from './story.mjs';
+import { CHAPTERS, BIO, ending } from './story.mjs';
 
 // narration: one voice file per line in vo/, named by an FNV-1a hash of "speaker|text"; a line stays up until its voice ends
 export const voKey = (s, x) => { let h = 0x811c9dc5; const t = s + '|' + x; for (let i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; } return h.toString(16).padStart(8, '0'); };
@@ -31,7 +31,10 @@ export function makeCampaign(o) {
   const file = path.join(o.here, 'campaign.json');
   let sv = { ch: 0, max: 0, at: {} };
   try { if (existsSync(file)) sv = { ...sv, ...JSON.parse(readFileSync(file, 'utf8')) }; } catch {}
-  if (!sv.v) { const sh = (n) => (n >= 3 ? n + 1 : n), at = {}; sv.ch = sh(sv.ch); sv.max = sh(sv.max); for (const k in sv.at) at[sh(+k)] = sv.at[k]; sv.at = at; sv.v = 2; }
+  // older saves: chapters were inserted since (v2: Rastro na Savana at 3; v3: the four green-land chapters at 4..7)
+  const shift = (from, by, v) => { const sh = (n) => (n >= from ? n + by : n), at = {}; sv.ch = sh(sv.ch); sv.max = sh(sv.max); for (const k in sv.at) at[sh(+k)] = sv.at[k]; sv.at = at; sv.v = v; };
+  if (!sv.v) shift(3, 1, 2);
+  if (sv.v === 2) shift(4, 4, 3);
   const save = () => { try { writeFileSync(file, JSON.stringify(sv)); } catch {} };
   let trust = sv.at[sv.ch]?.trust ?? 50, flags = { ...(sv.at[sv.ch]?.flags || {}) };
   let chT = 0, q = [], si = -1, S = null, started = false, ended = null, emptyT = 0, failT = 0, hmAsk = 0, objMsg = '';
@@ -122,10 +125,42 @@ export function makeCampaign(o) {
     const e = { id: eid++, k, x, y, z, yaw: 0, hp, max: hp, st, cd: 1.5 + rnd() * 2, a: rnd() * 6.28, dir: rnd() < 0.5 ? -1 : 1, stun: 0, cv: 0, sur: 0 };
     E.set(e.id, e); return e;
   }
-  const hostiles = () => { let n = 0; for (const e of E.values()) if ((e.st === 0 || e.st === 1) && !EK[e.k].npc) n++; return n; };
+  // roaming patrols (e.free) are not part of the objective: waves and the director ignore them
+  const hostiles = () => { let n = 0; for (const e of E.values()) if ((e.st === 0 || e.st === 1) && !EK[e.k].npc && !e.free) n++; return n; };
   function clearHostiles(msg) {
     let n = 0; for (const e of [...E.values()]) if (e.st !== 2 && e.st !== 4) { E.delete(e.id); n++; o.all({ t: 'ek', id: e.id }); }
     if (n && msg) feed(msg);
+  }
+  // ---------------------------------------------------------------- roaming patrols on Terra Firme
+  // whoever wanders more than 70 m from the chapter's objectives meets a small patrol of the region they are in
+  const ROAM = [[[4, 2]], [[1, 1], [0, 1]], [[4, 2], [2, 1]], [[0, 2], [2, 1]], [[4, 2], [1, 1]], [[0, 2], [2, 1]], [[0, 2]]]; // per BIO, savanna, desert
+  const regionAt = (x, z) => {
+    const wx = x + 8 * Math.sin(z * 0.05) + 5 * Math.sin(z * 0.13 + 1), wz = z + 8 * Math.sin(x * 0.05 + 2) + 5 * Math.sin(x * 0.11);
+    const ss = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+    let k = -1, w = 0, t = 0;
+    BIO.forEach((b, i) => { const v = ss(b[3], b[2], hyp(wx - b[0], wz - b[1])); t += v; if (v > w) { w = v; k = i; } });
+    if (w > 0.5) return k;
+    return ss(-70, -102, wx) * ss(64, 40, Math.abs(z)) * (1 - Math.min(1, t)) > 0.5 ? 5 : 6;
+  };
+  const chPts = CHAPTERS.map((c) => { const a = []; const walk = (st) => { for (const d of st) {
+    if (d.go) a.push(d.go); if (d.at) a.push(d.at); for (const n of d.fix || d.puzzle || d.sync || []) a.push(n);
+    if (d.then) walk(d.then); if (d.else) walk(d.else); if (d.choice) { walk(d.choice.a.then || []); walk(d.choice.b.then || []); } } }; walk(c.steps); return a; });
+  let roamT = 25;
+  function roam(dt) {
+    if (o.map() !== 0 || !S || ended) return;
+    const ps = alive();
+    for (const e of [...E.values()]) if (e.free && e.st !== 2) {
+      let nd = 1e9; for (const p of ps) nd = Math.min(nd, hyp(p.pos[0] - e.x, p.pos[2] - e.z));
+      if (nd > 90) { E.delete(e.id); o.all({ t: 'ek', id: e.id }); }
+    }
+    if ((roamT -= dt) > 0) return; roamT = 20;
+    const pts = chPts[sv.ch], far = ps.filter((p) => pts.every((c) => hyp(p.pos[0] - c[0], p.pos[2] - c[1]) > 70));
+    if (!far.length) return;
+    let n = 0; for (const e of E.values()) if (e.free && (e.st === 0 || e.st === 1)) n++;
+    const cap = Math.min(4, 1 + far.length);
+    if (n >= cap) return;
+    const p = far[rnd() * far.length | 0];
+    for (const [k, c] of ROAM[regionAt(p.pos[0], p.pos[2])]) for (let j = 0; j < c && n < cap; j++, n++) spawnE(k, p.pos[0], p.pos[2], 30, 45).free = 1;
   }
   // keep enemies coming during repairs and defences
   function director(dt, spec, c) {
@@ -464,6 +499,7 @@ export function makeCampaign(o) {
     pickups(dt);
     using(dt);
     runStep(dt);
+    roam(dt);
     simEnemies(dt);
     if (S && r.every((p) => !p.alive) && !S.d.choice && !S.d.say) { if ((failT += dt) > 2.5) { failT = 0; fail(); } } else failT = 0;
     o.all({ t: 'en', l: [...E.values()].map((e) => [e.id, e.k, r2(e.x), r2(e.y), r2(e.z), r2(e.yaw), Math.round(e.hp / e.max * 100), e.st, Math.round((e.cv / 1.2) * 100), e.chg > 0 ? 1 : 0]), d: [...D.values()].map((d) => [d.id, d.k, r2(d.x), r2(d.y), r2(d.z)]) });
