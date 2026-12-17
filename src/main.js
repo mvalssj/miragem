@@ -295,6 +295,7 @@ meshes.push(meshFluke(), meshShip().build(), meshManta().build(), meshFish().bui
 meshes.push(...M3([meshSaguaro(0), meshSaguaro(1), meshSaguaro(2)], [meshHedgehog().build(), meshStake().build(), meshStake().build()], [0, 0, 0].map(() => meshRack().build())), meshPalm()); // 26-28 saguaros (beach: hedgehog, stake), 29 palm trunk
 meshes.push(meshGun().build(), meshNomad().build(), meshFlash().build(), meshTracer().build()); // 30 rifle, 31 player, 32 muzzle flash, 33 tracer
 meshes.push(meshPistol().build(), meshLauncher().build(), meshMissile().build(), meshGrenade().build(), meshBall().build(), meshSea().build()); // 34 pistol, 35 launcher, 36 missile, 37 grenade, 38 ball, 39 sea
+meshes.push(...[0, 1, 2].map((w) => meshArms(w).build())); // 40-42 first-person arms holding the rifle, pistol, launcher
 let nV = 0, nI = 0;
 for (const m of meshes) { m.v0 = nV; m.i0 = nI; nV += m.nv; nI += m.ib.length; }
 const allV = new Uint8Array(nV * 16), allI = new Uint32Array(nI);

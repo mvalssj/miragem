@@ -776,6 +776,66 @@ function meshLauncher() {
   });
   return m;
 }
+// first-person arms (only for my own view): tactical gloves (aux .18) and sand sleeves (aux .04), built in each
+// weapon's frame so they share its instance; +x is the screen's left. No rnd() here: it would shift the world seed.
+const GLV = 0.18, SLV = 0.04;
+// a gloved fist closed round a grip running from p0 (top) to p1 (bottom), half-width a, half-depth b; s 1 = right hand, -1 = left.
+// ys: finger heights; trig: index-finger tip on the trigger (or null to curl it too); thumb: thumb polyline
+function fist(m, p0, p1, a, b, s, ys, trig, thumb) {
+  const at = (y) => { const t = (p0[1] - y) / (p0[1] - p1[1]); return [p0[0] + (p1[0] - p0[0]) * t, y, p0[2] + (p1[2] - p0[2]) * t]; };
+  const ring = (y, r, phs) => { const c = at(y); return phs.map((ph) => [c[0] + s * cos(ph * PI / 180) * (a + r), y, c[2] + sin(ph * PI / 180) * (b + r)]); };
+  part(m, GLV, () => {
+    const top = at(ys[0] + 0.022), bot = at(ys[ys.length - 1] - 0.016);
+    m.tube([[top[0] - s * 0.008, top[1], top[2] - 0.014], [bot[0] - s * 0.008, bot[1], bot[2] - 0.014]], 0.031, 10, true); // palm and back of the hand
+    for (let i = 0; i < ys.length; i++) {
+      const r = 0.0098 - i * 0.0007;
+      m.tube(ring(ys[i], r, [205, 160, 115, 72, 30, 5]), (k) => r * (k === 5 ? 0.82 : 1), 7, true);       // fingers wrapped round the front
+      const kn = ring(ys[i], 0.012, [200])[0]; m.tube([[kn[0] + s * 0.004, kn[1], kn[2]], kn], 0.0118, 7, true); // knuckle pad
+    }
+    const k0 = ring(ys[0] + 0.024, 0.008, [195])[0];
+    if (trig) m.tube([k0, [k0[0] + s * 0.004, k0[1], (k0[2] + trig[2]) / 2], trig], (k) => 0.0092 - k * 0.0006, 7, true); // index finger on the trigger
+    else m.tube(ring(ys[0] + 0.024, 0.0095, [205, 160, 115, 72, 30]), 0.0095, 7, true);
+    m.tube(thumb, (k) => 0.0115 - k * 0.0008, 7, true);                                             // thumb
+  });
+}
+// forearm from the wrist through the elbow to off screen: a glove cuff, then the sleeve with a rolled band
+function forearm(m, wr, el, sh) {
+  const lp = (p, q, t) => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t, p[2] + (q[2] - p[2]) * t];
+  part(m, GLV, () => m.tube([lp(wr, el, -0.12), lp(wr, el, 0.16)], (k) => [0.03, 0.035][k], 10, true));
+  part(m, SLV, () => {
+    m.tube([lp(wr, el, 0.12), lp(wr, el, 0.2), el, sh], (k) => [0.034, 0.041, 0.05, 0.058][k], 12, false);
+    m.tube([lp(wr, el, 0.14), lp(wr, el, 0.22)], 0.043, 12, false);                                // rolled cuff band
+  });
+}
+function meshArms(w) {
+  const m = new Mesh();
+  if (w === 0) { // rifle: right hand on the pistol grip, left hand under the handguard
+    fist(m, [0, 0.02, -0.042], [0, -0.108, -0.084], 0.015, 0.025, 1, [-0.036, -0.058, -0.08], [-0.007, -0.014, 0.017], [[0.012, -0.022, -0.085], [0.022, -0.002, -0.066], [0.025, 0.014, -0.04]]);
+    forearm(m, [-0.012, -0.062, -0.135], [-0.05, -0.23, -0.43], [-0.07, -0.32, -0.8]);
+    part(m, GLV, () => {
+      m.sweep([[0.006, 0.03, 0.245], [0.0, 0.029, 0.345]], 0.062, 0.03);                             // palm under the handguard
+      for (let i = 0; i < 4; i++) { const z = 0.262 + i * 0.024, r = 0.0105 - i * 0.0006; m.tube([[-0.02, 0.03, z], [-0.039, 0.05, z], [-0.045, 0.078, z], [-0.036, 0.101, z + 0.004]], (k) => r * (k === 3 ? 0.8 : 1), 7, true); } // fingers up the right side
+      m.tube([[0.028, 0.034, 0.25], [0.043, 0.062, 0.285], [0.04, 0.086, 0.325]], (k) => 0.012 - k * 0.001, 7, true); // thumb along the left side
+      m.tube([[0.015, 0.024, 0.24], [0.04, 0.0, 0.18]], (k) => [0.03, 0.028][k], 10, true);           // heel of the hand down to the wrist
+    });
+    forearm(m, [0.045, -0.004, 0.18], [0.2, -0.17, -0.06], [0.4, -0.18, -0.55]);
+  } else if (w === 1) { // pistol: right hand on the grip, left hand cupping it from the left
+    fist(m, [0, 0.025, -0.032], [0, -0.1, -0.068], 0.0145, 0.026, 1, [-0.03, -0.053, -0.076], [-0.006, -0.01, 0.02], [[0.013, -0.018, -0.07], [0.022, 0.004, -0.04], [0.024, 0.016, -0.008]]);
+    forearm(m, [-0.012, -0.06, -0.125], [-0.045, -0.22, -0.38], [-0.07, -0.32, -0.75]);
+    part(m, GLV, () => {
+      m.tube([[0.04, -0.03, -0.052], [0.042, -0.092, -0.072]], 0.03, 10, true);                     // support palm on the left
+      for (let i = 0; i < 3; i++) { const y = -0.044 - i * 0.022, zc = -0.032 + (0.025 - y) / 0.125 * -0.036 + 0.026, r = 0.0098 - i * 0.0006; m.tube([[0.046, y, zc - 0.03], [0.036, y, zc + 0.016], [0.004, y, zc + 0.026], [-0.024, y, zc + 0.012]], (k) => r * (k === 3 ? 0.8 : 1), 7, true); } // fingers over the front
+      m.tube([[0.04, -0.008, -0.06], [0.036, 0.008, -0.02], [0.032, 0.014, 0.014]], (k) => 0.0115 - k * 0.0008, 7, true); // support thumb forward
+    });
+    forearm(m, [0.058, -0.085, -0.1], [0.2, -0.22, -0.34], [0.34, -0.3, -0.75]);
+  } else { // launcher: right hand on the rear grip (index on the trigger), left hand on the front grip
+    fist(m, [0, 0.04, -0.21], [0, -0.09, -0.24], 0.015, 0.025, 1, [-0.04, -0.062, -0.084], [-0.004, -0.016, -0.18], [[0.012, -0.03, -0.25], [0.022, -0.004, -0.235], [0.026, 0.026, -0.205]]);
+    forearm(m, [-0.012, -0.1, -0.31], [-0.02, -0.3, -0.56], [-0.04, -0.4, -0.9]);
+    fist(m, [0, 0.04, 0.06], [0, -0.07, 0.035], 0.015, 0.0225, -1, [-0.018, -0.04, -0.062], null, [[-0.012, -0.012, 0.03], [-0.022, 0.012, 0.044], [-0.026, 0.034, 0.066]]);
+    forearm(m, [0.016, -0.07, -0.04], [0.22, -0.3, -0.28], [0.42, -0.36, -0.7]);
+  }
+  return m;
+}
 // a guided missile, nose at +z
 function meshMissile() {
   const m = new Mesh();

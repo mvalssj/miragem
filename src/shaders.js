@@ -507,13 +507,17 @@ ${ABYSS ? `    alb = mix(vec3f(.62, .28, .12), vec3f(.42, .16, .48), fract(hue *
   } else if (mat == 7) {
     // rifle: blued steel and oiled walnut
     // weapons: aux 1 dark steel, .88 black polymer, .5 walnut, .3 sand-coloured polymer
-    let st = step(.95, i.ao); let pl = step(.8, i.ao) * (1. - st); let wd = step(.4, i.ao) * (1. - step(.8, i.ao)); let tn = 1. - step(.4, i.ao);
+    // first-person arms: aux .18 coyote-brown gloves with darker knuckle grain, .04 olive sleeves
+    let st = step(.95, i.ao); let pl = step(.8, i.ao) * (1. - st); let wd = step(.4, i.ao) * (1. - step(.8, i.ao)); let tn = step(.25, i.ao) * (1. - step(.4, i.ao));
+    let gv = step(.1, i.ao) * (1. - step(.25, i.ao)); let sv = 1. - step(.1, i.ao);
     let wear = ss(.62, .9, F.h) * .5;
     alb = vec3f(.055, .057, .062) * (.8 + .4 * C.h) + vec3f(.10, .10, .10) * wear * st;
     alb = mix(alb, vec3f(.028, .028, .03) * (.85 + .3 * F.h), pl);
     alb = mix(alb, vec3f(.30, .15, .07) * (.7 + .5 * Wd.b), wd);
     alb = mix(alb, vec3f(.62, .48, .30) * (.85 + .3 * C.h) - vec3f(.05, .04, .03) * F.h, tn);
-    gloss = .72 * st + .22 * pl + .35 * wd + .28 * tn; bump = .12 + .2 * (pl + tn); vao = 1.;
+    alb = mix(alb, vec3f(.27, .19, .11) * (.8 + .35 * C.h) - vec3f(.04, .03, .02) * F.h, gv);
+    alb = mix(alb, vec3f(.25, .26, .16) * (.8 + .3 * Wd.b + .15 * C.h), sv);
+    gloss = .72 * st + .22 * pl + .35 * wd + .28 * tn + .18 * gv + .04 * sv; bump = .12 + .2 * (pl + tn) + .45 * gv + .6 * sv; vao = 1.;
   } else if (mat == 8) {
     // traveller: a robe in the player's colour, a pale head wrap, a dark eye slit
     let h = sd * 6.;

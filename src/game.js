@@ -8,15 +8,15 @@ const EYE = 1.62, MAXP = 16, NTR = 48, NPJ = 40, NEX = 16, NADES = 3, MYPJ = 6;
 // 0 rifle, 1 pistol, 2 guided missile; grenades are thrown with the right button
 const WPN = [{ n: 'Rifle', mag: 30, rel: 1.9, rate: 0.1, auto: 1 }, { n: 'Pistola', mag: 12, rel: 1.3, rate: 0.17, auto: 0 }, { n: 'Míssil teleguiado', mag: 1, rel: 2.6, rate: 0.4, auto: 0 }];
 const WNAME = ['rifle', 'pistola', 'míssil', 'granada'];
-const VM = [[0.19, 0.19, 0.5], [0.17, 0.2, 0.36], [0.33, 0.27, 0.3]];   // viewmodel: right, down, forward
-const MUZ = [[0.19, 0.15, 1.1], [0.17, 0.15, 0.56], [0.33, 0.17, 0.95]];   // muzzle: right, down, forward
+const VM = [[0.19, 0.19, 0.5], [0.15, 0.14, 0.4], [0.27, 0.2, 0.4]];   // viewmodel: right, down, forward
+const MUZ = [[0.19, 0.15, 1.1], [0.15, 0.09, 0.56], [0.27, 0.1, 1.05]];   // muzzle: right, down, forward
 const GUNM = meshes[30], AVA = meshes[31], FLASH = meshes[32], TRC = meshes[33], PIST = meshes[34], LAUN = meshes[35], MISM = meshes[36], NADM = meshes[37], BALL = meshes[38];
 // instance layout: 4 in hand, 5 per player (body, 3 weapons, flash), tracers, projectiles (missile, grenade, exhaust), explosions (fire, smoke)
 const A0 = 4, TR0 = A0 + MAXP * 5, P0 = TR0 + NTR, E0 = P0 + NPJ * 3, SEA = E0 + NEX * 7;
 // campaign (campaign.js): 6 per enemy (hull, robed body, missile body, eye, rifle, cannon), 3 per objective node (base, core, light pillar),
 // enemy bolts, ECO orbs (mine + one per player) and the EMP pulse
 const NEN = 48, NND = 18, NBO = 40, CB = SEA + 1, ND0 = CB + NEN * 6, BO0 = ND0 + NND * 3, EC0 = BO0 + NBO, NDR = 12, DR0 = EC0 + MAXP + 2, NDYN = DR0 + NDR;
-const SEAM = meshes[39];
+const SEAM = meshes[39], ARMS = [meshes[40], meshes[41], meshes[42]];
 const DYN = new Float32Array(NDYN * 12), ibDyn = device.createBuffer({ size: DYN.byteLength, usage: BU.VERTEX | BU.COPY_DST });
 const TR = new Float64Array(NTR * 8); // tracers: origin, direction, length, start time
 const EX = new Float64Array(NEX * 4); let nEx = 0; // explosions: position, start time
@@ -273,7 +273,7 @@ function drawDyn(r) {
   Q.writeBuffer(ibDyn, 0, DYN);
   r.setPipeline(pSolid); r.setVertexBuffer(0, vbMesh); r.setIndexBuffer(ibMesh, 'uint32'); r.setVertexBuffer(1, ibDyn);
   const dr = (M, n, first) => r.drawIndexed(M.ib.length, n, M.i0, M.v0, first);
-  dr(GUNM, 1, 0); dr(PIST, 1, 1); dr(LAUN, 1, 2); dr(FLASH, 1, 3);
+  dr(GUNM, 1, 0); dr(PIST, 1, 1); dr(LAUN, 1, 2); dr(FLASH, 1, 3); dr(ARMS[0], 1, 0); dr(ARMS[1], 1, 1); dr(ARMS[2], 1, 2);
   dr(AVA, MAXP, A0); dr(GUNM, MAXP, A0 + MAXP); dr(PIST, MAXP, A0 + MAXP * 2); dr(LAUN, MAXP, A0 + MAXP * 3); dr(FLASH, MAXP, A0 + MAXP * 4);
   dr(TRC, NTR, TR0); dr(MISM, NPJ, P0); dr(NADM, NPJ, P0 + NPJ); dr(FLASH, NPJ, P0 + NPJ * 2);
   dr(BALL, NEX, E0); dr(BALL, NEX * 6, E0 + NEX);
