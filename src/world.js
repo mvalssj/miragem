@@ -870,6 +870,174 @@ function meshArms(w) {
   }
   return m;
 }
+// ---------------------------------------------------------------- enemies (campaign): one model per kind, material 14
+// aux: 1 painted armour (worn chamfer edges .975), .5 dark machinery, .3 cloth and cables, .08 glowing (hostile red,
+// violet for the corrupted ECO, green once reprogrammed). Built round a unit hull, +z forward, the eye light at (0, .12, .8).
+// No rnd() here: it would shift the world seed; the shards use a fixed hash.
+const HUL = 1, MEC = 0.5, CLO = 0.3, GLO = 0.08;
+// a closed ring of radius R in the plane of u and v round c, tube radius r
+function ring(m, c, u, v, R, r, n = 16, s = 8) {
+  const pts = []; for (let k = 0; k <= n; k++) { const a = k / n * TAU; pts.push([c[0] + (u[0] * cos(a) + v[0] * sin(a)) * R, c[1] + (u[1] * cos(a) + v[1] * sin(a)) * R, c[2] + (u[2] * cos(a) + v[2] * sin(a)) * R]); }
+  m.tube(pts, r, s, false);
+}
+// the eye socket: a dark cup and an armoured rim round the light
+function socket(m, er, z = 0.78) {
+  part(m, MEC, () => m.blob([0, 0.12, z - 0.1], [er + 0.06, 0, 0], [0, er + 0.06, 0], [0, 0, 0.12], 0.8));
+  part(m, HUL, () => ring(m, [0, 0.12, z], [1, 0, 0], [0, 1, 0], er + 0.05, 0.045, 18, 8));
+}
+const UPY = () => [0, 1, 0];
+// Enxame: a small quad-rotor scout
+function meshSwarm() {
+  const m = new Mesh();
+  part(m, HUL, () => {
+    m.blob([0, 0, 0], [0.58, 0, 0], [0, 0.36, 0], [0, 0, 0.74], 0.55);
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) m.bsweep([[sx * 0.3, 0.02, sz * 0.3], [sx * 0.92, 0.1, sz * 0.82]], 0.13, 0.07, UPY, 0.02);
+  });
+  part(m, MEC, () => {
+    m.blob([0, 0.3, -0.12], [0.34, 0, 0], [0, 0.14, 0], [0, 0, 0.4], 0.8);                       // sensor dome
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+      const c = [sx * 0.98, 0.1, sz * 0.88];
+      m.tube([[c[0], -0.06, c[2]], [c[0], 0.08, c[2]], [c[0], 0.18, c[2]]], (k) => [0.09, 0.1, 0.06][k], 10, true);  // motor
+      ring(m, [c[0], 0.17, c[2]], [1, 0, 0], [0, 0, 1], 0.4, 0.03, 18, 6);                       // rotor guard
+      m.bsweep([[c[0] - 0.36, 0.2, c[2]], [c[0] + 0.36, 0.2, c[2]]], 0.07, 0.012, UPY, 0.004);   // blades
+      m.bsweep([[c[0], 0.205, c[2] - 0.36], [c[0], 0.205, c[2] + 0.36]], 0.07, 0.012, () => [0, 1, 0], 0.004);
+    }
+    m.tube([[0, -0.32, 0.1], [0, -0.42, 0.2], [0, -0.44, 0.34]], (k) => [0.07, 0.06, 0.05][k], 8, true);   // under-gun
+  });
+  part(m, GLO, () => {
+    for (const sx of [-1, 1]) m.bsweep([[sx * 0.565, 0, -0.35], [sx * 0.57, 0.02, 0.3]], 0.025, 0.05, () => [0, 1, 0], 0.008); // side light strips
+    m.blob([0, -0.36, -0.05], [0.12, 0, 0], [0, 0.02, 0], [0, 0, 0.12], 1, 10, 4);               // belly light
+  });
+  socket(m, 0.36);
+  return m;
+}
+// Sentinela: an armoured gunship with side engines, a dorsal fin and a gun hung under its chin
+function meshSentinel() {
+  const m = new Mesh();
+  part(m, HUL, () => {
+    m.blob([0, 0, 0], [0.74, 0, 0], [0, 0.52, 0], [0, 0, 0.9], 0.6);
+    m.blob([0, 0.26, -0.06], [0.8, 0, 0], [0, 0.28, 0], [0, 0, 0.86], 0.42);                     // upper carapace
+    m.blob([0, 0.36, 0.5], [0.46, 0, 0], [0, 0.12, 0], [0, 0, 0.3], 0.5);                        // brow over the eye
+    for (const sx of [-1, 1]) {
+      m.blob([sx * 0.7, -0.02, 0.06], [0.14, 0, 0], [0, 0.34, 0], [0, 0, 0.6], 0.4);              // side armour
+      m.tube([[sx * 0.98, -0.05, -0.62], [sx * 0.98, -0.05, -0.45], [sx * 0.98, -0.05, -0.1], [sx * 0.98, -0.05, 0.22], [sx * 0.98, -0.05, 0.38]], (k) => [0.13, 0.2, 0.23, 0.2, 0.15][k], 14, true); // engine pod
+    }
+    m.bsweep([[0, 0.5, -0.62], [0, 0.6, -0.2], [0, 0.56, 0.18]], 0.06, (k) => [0.3, 0.24, 0.08][k], () => [1, 0, 0], 0.012); // dorsal fin
+  });
+  part(m, MEC, () => {
+    for (const sx of [-1, 1]) {
+      m.bsweep([[sx * 0.62, -0.02, 0], [sx * 0.86, -0.04, 0]], 0.3, 0.12, () => [0, 0, 1], 0.02); // pylon
+      ring(m, [sx * 0.98, -0.05, 0.38], [1, 0, 0], [0, 1, 0], 0.15, 0.03, 16, 6);                  // intake lip
+      m.tube([[sx * 0.24, 0.46, -0.34], [sx * 0.3, 0.72, -0.56], [sx * 0.34, 0.92, -0.74]], (k) => [0.022, 0.016, 0.01][k], 6, true); // antennae
+    }
+    m.bsweep([[0, -0.46, 0.08], [0, -0.66, 0.22]], 0.2, 0.22, () => [0, 0, 1], 0.03);            // gun mount
+    for (let i = 0; i < 4; i++) m.bsweep([[-0.45, -0.42 + i * 0.03, -0.5 + i * 0.12], [0.45, -0.42 + i * 0.03, -0.5 + i * 0.12]], 0.05, 0.03, UPY, 0.008); // belly vents
+  });
+  part(m, GLO, () => {
+    for (const sx of [-1, 1]) {
+      m.blob([sx * 0.98, -0.05, -0.63], [0.13, 0, 0], [0, 0.13, 0], [0, 0, 0.025], 1, 12, 4);       // exhaust
+      m.blob([sx * 0.34, 0.93, -0.75], [0.03, 0, 0], [0, 0.03, 0], [0, 0, 0.03], 1, 8, 4);          // antenna tips
+    }
+    ring(m, [0, 0, 0], [0.77, 0, 0], [0, 0, 0.93], 1, 0.018, 28, 5);                               // seam light round the hull
+  });
+  socket(m, 0.3, 0.9);
+  return m;
+}
+// Colosso: a heavy armoured carrier on four thrusters, plated back, spines and mandibles
+function meshColossus() {
+  const m = new Mesh();
+  part(m, HUL, () => {
+    m.blob([0, 0, 0], [0.84, 0, 0], [0, 0.58, 0], [0, 0, 0.8], 0.5);
+    for (let i = 0; i < 4; i++) m.blob([0, 0.42 + 0.05 * i, -0.62 + 0.36 * i], [0.76 - 0.08 * i, 0, 0], [0, 0.15, 0], [0, 0, 0.32], 0.35); // overlapping back plates
+    for (const sx of [-1, 1]) {
+      m.blob([sx * 0.86, 0.22, 0.08], [0.3, 0, 0], [0, 0.3, 0], [0, 0, 0.56], 0.42);              // shoulder armour
+      for (const sz of [-1, 1]) m.tube([[sx * 0.62, -0.3, sz * 0.55], [sx * 0.64, -0.5, sz * 0.57], [sx * 0.66, -0.72, sz * 0.6], [sx * 0.66, -0.8, sz * 0.6]], (k) => [0.18, 0.22, 0.2, 0.16][k], 14, false); // thrusters
+    }
+    m.blob([0, 0.34, 0.68], [0.5, 0, 0], [0, 0.14, 0], [0, 0, 0.3], 0.45);                        // brow
+  });
+  part(m, MEC, () => {
+    for (let i = 0; i < 5; i++) { const z = -0.7 + i * 0.26, hgt = 0.3 + 0.12 * sin(i * 1.3 + 0.4); m.tube([[0, 0.55 + 0.03 * i, z], [0, 0.75 + hgt * 0.5, z - 0.1], [0, 0.72 + hgt, z - 0.24]], (k) => [0.06, 0.035, 0.008][k], 7, true); } // spines
+    for (const sx of [-1, 1]) {
+      m.bsweep([[sx * 0.32, -0.28, 0.6], [sx * 0.3, -0.42, 0.88], [sx * 0.16, -0.46, 1.08]], 0.09, 0.08, UPY, 0.015); // mandibles
+      for (let i = 0; i < 3; i++) m.bsweep([[sx * 0.86, 0.02 - i * 0.12, -0.5], [sx * 0.86, 0.02 - i * 0.12, -0.15]], 0.06, 0.05, () => [sx, 0, 0], 0.008); // side vents
+      m.tube([[sx * 0.9, 0.45, -0.2], [sx * 1.05, 0.7, -0.45], [sx * 1.1, 0.95, -0.7]], (k) => [0.05, 0.03, 0.006][k], 7, true); // horns
+    }
+    m.bsweep([[0, -0.5, 0.1], [0, -0.74, 0.25]], 0.26, 0.28, () => [0, 0, 1], 0.03);              // gun mount
+  });
+  part(m, GLO, () => {
+    for (const sx of [-1, 1]) {
+      for (const sz of [-1, 1]) m.blob([sx * 0.66, -0.8, sz * 0.6], [0.15, 0, 0], [0, 0.03, 0], [0, 0, 0.15], 1, 12, 4); // thruster glow
+      m.bsweep([[sx * 0.83, -0.12, -0.5], [sx * 0.83, -0.12, -0.15]], 0.02, 0.28, () => [sx, 0, 0], 0.004); // vent glow behind slats
+    }
+    for (let i = 0; i < 4; i++) m.bsweep([[-0.5 + 0.06 * i, 0.5 + 0.05 * i, -0.47 + 0.36 * i], [0.5 - 0.06 * i, 0.5 + 0.05 * i, -0.47 + 0.36 * i]], 0.02, 0.02, UPY, 0.004); // plate seams
+  });
+  socket(m, 0.29, 0.84);
+  return m;
+}
+// Eco Corrompido: a cracked crystalline core bristling with shards, wrapped in tilted rings
+function meshCorrupt() {
+  const m = new Mesh(), hs = (i) => { const s = sin(i * 12.9898 + 4.1) * 43758.5453; return s - floor(s); };
+  part(m, HUL, () => m.blob([0, 0, 0], [0.66, 0, 0], [0, 0.64, 0], [0, 0, 0.68], 0.85));
+  const N = 26;
+  for (let i = 0; i < N; i++) {
+    const y = 1 - 2 * (i + 0.5) / N, r = sqrt(1 - y * y), a = i * 2.39996, d = [r * cos(a), y, r * sin(a)];
+    if (d[2] > 0.55 && abs(d[1]) < 0.6) continue; // keep the eye clear
+    const L = 0.35 + 0.55 * hs(i), w = 0.07 + 0.07 * hs(i + 50), b = [d[0] * 0.55, d[1] * 0.55, d[2] * 0.55];
+    part(m, i % 4 === 0 ? GLO : i % 3 === 0 ? MEC : HUL, () => m.tube([b, [b[0] + d[0] * L * 0.55, b[1] + d[1] * L * 0.55, b[2] + d[2] * L * 0.55], [b[0] + d[0] * L, b[1] + d[1] * L, b[2] + d[2] * L]], (k) => [w, w * 0.75, 0][k], 5, false));
+  }
+  part(m, MEC, () => { ring(m, [0, 0, 0], [1, 0.25, 0], [0, 0.2, 1], 1.05, 0.03, 32, 6); ring(m, [0, 0, 0], [1, -0.3, 0.2], [0, 0.9, -0.4], 1.12, 0.025, 32, 6); });
+  part(m, GLO, () => ring(m, [0, 0, 0], [0.98, 0, 0], [0, 0, 0.98], 0.71, 0.02, 32, 5));          // a burning crack round the core
+  socket(m, 0.46, 0.74);
+  return m;
+}
+// Rastreador: a sleek hunter missile with chines, canards, intakes and a glowing exhaust (scaled ×3.2 in play)
+function meshHunter() {
+  const m = new Mesh();
+  part(m, HUL, () => {
+    m.tube([[0, 0, -0.33], [0, 0, -0.3], [0, 0, -0.1], [0, 0, 0.14], [0, 0, 0.25], [0, 0, 0.32], [0, 0, 0.365]], (k) => [0.04, 0.058, 0.064, 0.06, 0.048, 0.03, 0.004][k], 14, true);
+    for (const sx of [-1, 1]) m.blob([sx * 0.058, -0.004, -0.02], [0.026, 0, 0], [0, 0.012, 0], [0, 0, 0.24], 0.5); // chines
+    for (let a = 0; a < 4; a++) { const c = cos(a * PI / 2 + PI / 4), s = sin(a * PI / 2 + PI / 4); m.bsweep([[c * 0.1, s * 0.1, -0.31], [c * 0.1, s * 0.1, -0.16]], 0.085, 0.007, () => [-s, c, 0], 0.003); } // tail fins
+    for (const sx of [-1, 1]) m.bsweep([[sx * 0.075, 0, 0.12], [sx * 0.075, 0, 0.18]], 0.04, 0.005, () => [0, 1, 0], 0.002); // canards
+  });
+  part(m, MEC, () => {
+    for (const sx of [-1, 1]) m.blob([sx * 0.045, -0.04, 0.02], [0.02, 0, 0], [0, 0.018, 0], [0, 0, 0.07], 0.6); // intakes
+    ring(m, [0, 0, 0.29], [1, 0, 0], [0, 1, 0], 0.037, 0.006, 16, 5);                               // sensor ring
+    ring(m, [0, 0, -0.3], [1, 0, 0], [0, 1, 0], 0.058, 0.006, 16, 5);
+  });
+  part(m, GLO, () => {
+    m.blob([0, 0, -0.335], [0.036, 0, 0], [0, 0.036, 0], [0, 0, 0.012], 1, 12, 4);                  // exhaust
+    m.bsweep([[0, 0.062, -0.2], [0, 0.064, 0.08]], 0.008, 0.006, () => [0, 1, 0], 0.002);             // spine light
+  });
+  return m;
+}
+// Desligador: a raider in fatigues with plate armour, helmet, respirator and a glowing visor (feet at 0, +z forward)
+function meshRaider() {
+  const m = new Mesh();
+  part(m, CLO, () => {
+    for (const sx of [-1, 1]) m.tube([[sx * 0.1, 0.98, 0], [sx * 0.11, 0.74, 0.02], [sx * 0.115, 0.5, 0.05], [sx * 0.11, 0.28, 0.0], [sx * 0.11, 0.1, -0.01]], (k) => [0.09, 0.08, 0.07, 0.062, 0.055][k], 10, false); // legs
+    m.tube([[0, 0.92, 0], [0, 1.08, 0], [0, 1.25, 0.01], [0, 1.42, 0], [0, 1.5, 0]], (k) => [0.17, 0.165, 0.185, 0.2, 0.15][k], 12, false); // torso
+    m.tube([[0.23, 1.38, 0], [0.22, 1.18, 0.16], [0.1, 1.24, 0.36]], (k) => 0.07 - k * 0.006, 9, false);   // right arm
+    m.tube([[-0.23, 1.38, 0], [-0.17, 1.2, 0.24], [-0.03, 1.27, 0.55]], (k) => 0.07 - k * 0.006, 9, false); // left arm
+    m.tube([[0, 1.5, 0], [0, 1.58, 0.01]], 0.06, 10, false);                                            // neck
+  });
+  part(m, HUL, () => {
+    m.blob([0, 1.24, 0.06], [0.2, 0, 0], [0, 0.17, 0], [0, 0, 0.1], 0.45);                             // chest plate
+    m.blob([0, 1.24, -0.08], [0.19, 0, 0], [0, 0.17, 0], [0, 0, 0.08], 0.45);                          // back plate
+    for (const sx of [-1, 1]) { m.blob([sx * 0.25, 1.42, 0], [0.09, 0, 0], [0, 0.06, 0], [0, 0, 0.11], 0.6); m.blob([sx * 0.115, 0.5, 0.11], [0.06, 0, 0], [0, 0.06, 0], [0, 0, 0.035], 0.6); } // shoulder and knee pads
+    m.blob([0, 1.7, -0.01], [0.135, 0, 0], [0, 0.125, 0], [0, 0, 0.155], 0.7);                         // helmet
+  });
+  part(m, MEC, () => {
+    for (const sx of [-1, 1]) m.blob([sx * 0.11, 0.06, 0.04], [0.065, 0, 0], [0, 0.06, 0], [0, 0, 0.12], 0.6); // boots
+    m.bsweep([[0, 1.1, -0.2], [0, 1.42, -0.2]], 0.28, 0.12, () => [0, 0, 1], 0.02);                     // backpack
+    m.tube([[-0.2, 0.96, 0], [0, 0.94, 0.18], [0.2, 0.96, 0]], 0.03, 6, false);                          // belt
+    for (const sx of [-0.08, 0, 0.08]) m.bsweep([[sx, 1.04, 0.16], [sx, 1.14, 0.16]], 0.06, 0.04, () => [0, 0, 1], 0.008); // magazine pouches
+    m.blob([0, 1.6, 0.115], [0.06, 0, 0], [0, 0.045, 0], [0, 0, 0.05], 0.7);                           // respirator
+    for (const sx of [-1, 1]) m.tube([[sx * 0.05, 1.6, 0.13], [sx * 0.07, 1.57, 0.15]], 0.02, 8, true); // filters
+    m.blob([0.1, 1.24, 0.36], [0.04, 0, 0], [0, 0.04, 0], [0, 0, 0.04]); m.blob([-0.03, 1.27, 0.55], [0.04, 0, 0], [0, 0.04, 0], [0, 0, 0.04]); // gloves
+  });
+  part(m, GLO, () => m.blob([0, 1.67, 0.12], [0.1, 0, 0], [0, 0.026, 0], [0, 0, 0.05], 0.5));        // visor
+  return m;
+}
 // a guided missile, nose at +z
 function meshMissile() {
   const m = new Mesh();

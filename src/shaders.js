@@ -540,8 +540,16 @@ ${ABYSS ? `    alb = mix(vec3f(.62, .28, .12), vec3f(.42, .16, .48), fract(hue *
     alb = vec3f(0.); emi = (hc * 5. + .5) * i.m.z; bump = 0.;
   } else if (mat == 14) {
     // drone hulls and relay housings: painted gunmetal with worn edges, seed = paint lightness
+    // enemy models: aux 1 paint (chamfers .975 worn to bare metal), .5 dark machinery, .3 cloth and cables, .08 glowing
+    let hl = step(.75, i.ao); let mk = step(.4, i.ao) * (1. - hl); let cl = step(.15, i.ao) * (1. - step(.4, i.ao)); let gl = 1. - step(.15, i.ao);
+    let eg = hl * ss(.99, .98, i.ao);
     alb = mix(vec3f(.05, .055, .06), vec3f(.62, .58, .52), sd) * (.7 + .5 * C.h) + vec3f(.08, .07, .06) * ss(.6, .9, F.h);
-    gloss = .55; bump = .35; vao = 1.;
+    alb += vec3f(.2, .19, .18) * eg * (.6 + .4 * F.h);
+    alb = mix(alb, vec3f(.032, .034, .038) * (.8 + .4 * C.h), mk);
+    alb = mix(alb, vec3f(.11, .1, .085) * (.75 + .5 * Wd.b), cl);
+    let gc = select(select(vec3f(1., .3, .07), vec3f(.75, .25, 1.), sd > .25), vec3f(.3, 1., .6), sd > .5);
+    alb = mix(alb, vec3f(.02), gl); emi = gc * gl * 4. * (.75 + .25 * sin(g.cam.w * 4. + i.wp.y * 3.));
+    gloss = .55 * hl + .25 * eg + .7 * mk + .12 * cl; bump = .35 * hl + .2 * mk + .8 * cl; vao = 1.;
   } else if (mat == 12) {
     // the sea: grey-green water, reflecting the overcast sky, foam rolling in toward the shore
     let s1 = textureSampleLevel(tW, sR, i.wp.xz * .045 + g.cam.w * vec2f(.004, .002), 0.).ba;

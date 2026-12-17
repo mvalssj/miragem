@@ -112,7 +112,7 @@ function sendHM() {
 }
 // an enemy (or ally) bolt; one aimed at me hurts only if the rock does not stop it
 function bolt(m) {
-  const [ox, oy, oz] = m.o, dx = m.e[0] - ox, dy = m.e[1] - oy, dz = m.e[2] - oz, l = hypot(dx, dy, dz) || 1, a = (nBo++ % NBO) * 10, sp = m.big ? 34 : 70;
+  const [ox, oy, oz] = m.o, dx = m.e[0] - ox, dy = m.e[1] - oy, dz = m.e[2] - oz, l = hypot(dx, dy, dz) || 1, a = (nBo++ % NBO) * 10, sp = (m.big ? 34 : 70) * slowK;
   BO[a] = ox; BO[a + 1] = oy; BO[a + 2] = oz; BO[a + 3] = dx / l; BO[a + 4] = dy / l; BO[a + 5] = dz / l; BO[a + 6] = l; BO[a + 7] = F[TIME];
   BO[a + 8] = m.c ? 0.33 : m.k === 5 ? 0.8 : m.big ? 0.07 : 0.99; BO[a + 9] = sp;
   const d = hypot(ox - F[CX], oy - F[CY], oz - F[CZ]), v = min(1, 10 / (d + 5)), pan = ((ox - F[CX]) * F[RX] + (oz - F[CZ]) * F[RZ]) / (d + 1);
@@ -292,16 +292,18 @@ function compass(dt) {
 
 // ---------------------------------------------------------------- drawing: enemies, nodes and light pillars, bolts, ECO
 const hideI = (i) => put(i, 0, 0, 0, 0, 7, 0);
+// one model per enemy kind, packed per kind from CB + NEN * 6 so each draw covers only the enemies of its kind
+const VILM = [meshes[46], meshes[47], meshes[48], meshes[49], meshes[50], meshes[51]], VB = CB + NEN * 6, VN = [0, 0, 0, 0, 0, 0];
 function campPut(t) {
-  let j = 0;
+  let j = 0; VN.fill(0);
   for (const e of EN.values()) {
     if (j >= NEN) break;
     const K = EKC[e.k], fx = sin(e.yaw), fz = -cos(e.yaw), sy = sin(e.yaw), cw = cos(e.yaw);
     const hue = e.st === 2 ? 0.33 : e.st === 1 ? ((t * 5) % 1 < 0.5 ? 0.16 : 0.02) : e.st === 3 ? 0.15 : e.k === 5 ? 0.8 : 0.99;
     const y = e.y + (K.fly ? sin(t * 2.1 + e.id) * 0.15 : 0), kneel = e.st === 3 ? 0.5 : 0;
-    if (K.body) qyp(put(CB + j, e.x, y, e.z, K.body, 14, e.st === 2 ? 0.75 : e.k === 5 ? 0.35 : 0.12), e.yaw + t * (e.st === 1 ? 3 : 0), e.st === 1 ? 0.4 : 0); else hideI(CB + j);
-    if (!K.fly) qyp(put(CB + NEN + j, e.x, e.y - kneel, e.z, 1, 8, e.k === 6 ? 0.05 : 0.95), e.yaw, 0); else hideI(CB + NEN + j);
-    if (K.mis) qyp(put(CB + NEN * 2 + j, e.x, y, e.z, K.mis, 14, e.st === 2 ? 0.75 : 0.12), e.yaw, 0); else hideI(CB + NEN * 2 + j);
+    const paint = e.st === 2 ? 0.75 : e.k === 5 ? 0.35 : 0.12;
+    if (e.k < 6) { const vi = VB + NEN * e.k + VN[e.k]++; if (e.k === 4) qyp(put(vi, e.x, e.y - kneel, e.z, 1, 14, paint), e.yaw, 0); else qyp(put(vi, e.x, y, e.z, K.body || K.mis, 14, paint), e.yaw + (K.body ? t * (e.st === 1 ? 3 : 0) : 0), K.body && e.st === 1 ? 0.4 : 0); }
+    if (e.k === 6) qyp(put(CB + NEN + j, e.x, e.y - kneel, e.z, 1, 8, 0.05), e.yaw, 0); else hideI(CB + NEN + j);
     let ex, ey, ez, es;
     if (K.fly) { const f = K.mis ? K.mis * 0.3 : K.body * 0.8; ex = e.x + fx * f; ey = y + (K.body ? K.body * 0.12 : 0.05); ez = e.z + fz * f; es = K.eye; }
     else { ex = e.x + fx * 0.14; ey = e.y + 1.66 - kneel; ez = e.z + fz * 0.14; es = e.k === 6 ? 0 : 0.05; }
@@ -352,7 +354,8 @@ function campPut(t) {
   }
 }
 function campDraw(dr) {
-  dr(BALL, NEN, CB); dr(AVA, NEN, CB + NEN); dr(MISM, NEN, CB + NEN * 2); dr(BALL, NEN, CB + NEN * 3); dr(GUNM, NEN, CB + NEN * 4); dr(LAUN, NEN, CB + NEN * 5);
+  for (let k = 0; k < 6; k++) if (VN[k]) dr(VILM[k], VN[k], VB + NEN * k);
+  dr(AVA, NEN, CB + NEN); dr(BALL, NEN, CB + NEN * 3); dr(GUNM, NEN, CB + NEN * 4); dr(LAUN, NEN, CB + NEN * 5);
   dr(BALL, NND * 2, ND0); dr(TRC, NND, ND0 + NND * 2); dr(TRC, NBO, BO0); dr(BALL, MAXP + 2, EC0); dr(BALL, NDR, DR0);
 }
 

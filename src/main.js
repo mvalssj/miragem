@@ -297,6 +297,7 @@ meshes.push(meshGun().build(), meshNomad().build(), meshFlash().build(), meshTra
 meshes.push(meshPistol().build(), meshLauncher().build(), meshMissile().build(), meshGrenade().build(), meshBall().build(), meshSea().build()); // 34 pistol, 35 launcher, 36 missile, 37 grenade, 38 ball, 39 sea
 meshes.push(...[0, 1, 2].map((w) => meshArms(w).build())); // 40-42 first-person arms holding the rifle, pistol, launcher
 meshes.push(meshGun(1).build(), meshPistol(1).build(), meshLauncher(1).build()); // 43-45 detailed first-person rifle, pistol, launcher
+meshes.push(meshSwarm().build(), meshSentinel().build(), meshHunter().build(), meshColossus().build(), meshRaider().build(), meshCorrupt().build()); // 46-51 enemies by kind
 let nV = 0, nI = 0;
 for (const m of meshes) { m.v0 = nV; m.i0 = nI; nV += m.nv; nI += m.ib.length; }
 const allV = new Uint8Array(nV * 16), allI = new Uint32Array(nI);
@@ -406,7 +407,8 @@ if (hasTS) {
 // ---------------------------------------------------------------- frame
 let hud = false;
 let kf = 0, kb = 0, kl = 0, kr = 0, ku = 0, kd = 0, ks = 0, mdx = 0, mdy = 0, lkx = 0, lky = 0, l2x = 0, l2y = 0, hN = 0, hMax = 0, hMin = 1e9, hPer = 1e9, hLate = 0, hTot = 0, tId = -1, tN = 0, tx0 = 0, ty0 = 0, tx = 0, ty = 0;
-const TANH = 0.6, NEAR = 0.1, EXPO = M3(0.55, 0.5, 0.62), RAYS = M3(0.6, 0.25, 1.15);
+const TANH = 0.6, NEAR = 0.1; let TZ = TANH, ads = 0, adsK = 0; // ads: aim held; adsK: 0..1 toward the sights; TZ: the current half-height of the view, narrower while aiming
+const EXPO = M3(0.55, 0.5, 0.62), RAYS = M3(0.6, 0.25, 1.15);
 const submitList = [null];
 const rowOrd = new Uint8Array(CELLS);
 // Draws the cells of a cell-sorted buffer that are in view and within [minD, maxD) (scaled by `det`, but not for the
@@ -444,14 +446,14 @@ function render() {
   const cp = cos(pitch), fy = sin(pitch), rx = cos(yaw), rz = sin(yaw), fx = cp * rz, fz = -cp * rx;
   const ux = -rz * fy, uy = rz * fx - rx * fz, uz = rx * fy;
   F[FX] = fx; F[FY] = fy; F[FZ] = fz; F[RX] = rx; F[RZ] = rz; F[UX] = ux; F[UY] = uy; F[UZ] = uz;
-  const asp = W / H, sx = 1 / (TANH * asp), sy = 1 / TANH, m = UB;
+  const asp = W / H, sx = 1 / (TZ * asp), sy = 1 / TZ, m = UB;
   m[0] = rx * sx; m[4] = 0; m[8] = rz * sx; m[12] = -(rx * cx + rz * cz) * sx;
   m[1] = ux * sy; m[5] = uy * sy; m[9] = uz * sy; m[13] = -(ux * cx + uy * cy + uz * cz) * sy;
   m[2] = 0; m[6] = 0; m[10] = 0; m[14] = NEAR;
   m[3] = fx; m[7] = fy; m[11] = fz; m[15] = -(fx * cx + fy * cy + fz * cz);
   m[32] = cx; m[33] = cy; m[34] = cz; m[35] = F[TIME];
-  m[36] = rx; m[37] = 0; m[38] = rz; m[39] = TANH * asp;
-  m[40] = ux; m[41] = uy; m[42] = uz; m[43] = TANH;
+  m[36] = rx; m[37] = 0; m[38] = rz; m[39] = TZ * asp;
+  m[40] = ux; m[41] = uy; m[42] = uz; m[43] = TZ;
   m[44] = fx; m[45] = fy; m[46] = fz; m[47] = NEAR;
   const zx = cx - PURPLE[0], zz = cz - PURPLE[1]; let zt = (44 - sqrt(zx * zx + zz * zz)) / 18; zt = zt < 0 ? 0 : zt > 1 ? 1 : zt;
   m[51] = zt * zt * (3 - 2 * zt);
@@ -571,10 +573,11 @@ function frame(now) {
     if (tId >= 0) {
       const tr = 4 / (innerWidth < innerHeight ? innerWidth : innerHeight); let jx = (tx - tx0) * tr, jy = (ty - ty0) * tr;
       jx = jx > 1 ? 1 : jx < -1 ? -1 : jx; jy = jy > 1 ? 1 : jy < -1 ? -1 : jy;
-      lkx += jx * 1.5 * dt; lky += jy * dt;
+      lkx += jx * 1.5 * dt * TZ / TANH; lky += jy * dt * TZ / TANH;
     }
+    pad(dt);
     // mouse look through two cascaded low-pass stages
-    const kq = 1 - exp(-dt * 30); lkx += mdx * 0.0022; lky += mdy * 0.0022; mdx = 0; mdy = 0;
+    const kq = 1 - exp(-dt * 30), sen = 0.0022 * TZ / TANH; lkx += mdx * sen; lky += mdy * sen; mdx = 0; mdy = 0;
     const ax = lkx * kq, ay = lky * kq; lkx -= ax; lky -= ay; l2x += ax; l2y += ay;
     const dyw = l2x * kq, dpt = l2y * kq; l2x -= dyw; l2y -= dpt;
     const yaw = F[YAW] + dyw; let pitch = F[PIT] - dpt + kick; kick = 0; pitch = pitch < -1.55 ? -1.55 : pitch > 1.55 ? 1.55 : pitch;
@@ -622,11 +625,37 @@ const key = (e, v) => {
 // behind the menu only the stats and mute keys work
 addEventListener('keydown', (e) => { if (e.target.tagName === 'INPUT' || menu && e.code !== 'KeyH' && e.code !== 'KeyM') return; sound(); key(e, 1); });
 addEventListener('keyup', (e) => key(e, 0));
-const release = () => { kf = kb = kl = kr = ku = kd = ks = jmp = firing = 0; tId = -1; tN = 0; tcRel(); };
-addEventListener('mousedown', (e) => { if (document.pointerLockElement === canvas && e.button === 0) firing = 1; else if (document.pointerLockElement === canvas && e.button === 2) throwNade(); });
+const release = () => { kf = kb = kl = kr = ku = kd = ks = jmp = firing = ads = 0; tId = -1; tN = 0; tcRel(); };
+addEventListener('mousedown', (e) => { if (document.pointerLockElement === canvas && e.button === 0) firing = 1; else if (document.pointerLockElement === canvas && e.button === 2) ads = 1; });
 addEventListener('wheel', (e) => { if (document.pointerLockElement === canvas && walk && abs(e.deltaY) > 2) pickW((wpn + (e.deltaY > 0 ? 1 : 2)) % 3); }, { passive: true });
 addEventListener('contextmenu', (e) => e.preventDefault());
-addEventListener('mouseup', (e) => { if (e.button === 0) firing = 0; });
+addEventListener('mouseup', (e) => { if (e.button === 0) firing = 0; else if (e.button === 2) ads = 0; });
+// game controller (standard layout): left stick moves (click it to run), right stick looks, RT fires, LT aims,
+// RB grenade, LB EMP, A jump, B dodge, X reload, Y next weapon, d-pad up use / down descend / left-right vote, Back scores, Start menu
+let padB = [], padMv = 0, padRun = 0;
+function pad(dt) {
+  const gs = navigator.getGamepads ? navigator.getGamepads() : []; let g = null;
+  for (const q of gs) if (q && q.connected) { g = q; break; }
+  if (!g) return;
+  const P = []; for (let i = 0; i < 17; i++) { const b = g.buttons[i]; P[i] = !!b && (b.pressed || b.value > 0.4); }
+  const on = (i) => P[i] && !padB[i], off = (i) => !P[i] && padB[i];
+  if (on(9)) { if (menu) go(); else ui(true); }
+  if (!menu) {
+    const dz = (v) => (abs(v || 0) < 0.15 ? 0 : (v - Math.sign(v) * 0.15) / 0.85), lx = dz(g.axes[0]), ly = dz(g.axes[1]), rx = dz(g.axes[2]), ry = dz(g.axes[3]);
+    if (lx || ly || padMv) { kr = max(0, lx); kl = max(0, -lx); kb = max(0, ly); kf = max(0, -ly); if (on(10)) padRun = 1; if (!lx && !ly) padRun = 0; ks = padRun; padMv = lx || ly ? 1 : 0; }
+    else if (on(10)) padRun = 1;
+    const k = 2.8 * dt * TZ / TANH; lkx += rx * abs(rx) * k; lky += ry * abs(ry) * k * 0.75;
+    if (P[7] !== !!padB[7]) firing = P[7] ? 1 : 0;
+    if (P[6] !== !!padB[6]) ads = P[6] ? 1 : 0;
+    if (on(0)) jmp = 1; if (off(0)) jmp = 0;
+    if (on(1)) dash(); if (on(2)) reload(); if (on(5)) throwNade(); if (on(4) && walk) campEmp();
+    if (on(3) && walk) pickW((wpn + 1) % 3);
+    if (on(12)) ku = 1; if (off(12)) ku = 0; if (on(13)) kd = 1; if (off(13)) kd = 0;
+    if (on(14)) campKey(0); if (on(15)) campKey(1);
+    if (on(8)) { scoreboard(); sbEl.className = 'on'; } if (off(8)) sbEl.className = '';
+  }
+  padB = P;
+}
 const capture = () => { sound(); const p = canvas.requestPointerLock({ unadjustedMovement: true }); if (p && p.catch) p.catch(() => canvas.requestPointerLock()).catch(() => 0); };
 canvas.addEventListener('click', capture);
 addEventListener('mousemove', (e) => { if (document.pointerLockElement === canvas) { mdx += e.movementX; mdy += e.movementY; } });
@@ -675,12 +704,13 @@ if (TC) {
     else if (k === 'dash') dash();
     else if (k === 'rel') reload();
     else if (k === 'nade') throwNade();
+    else if (k === 'aim') ads = 1;
     else if (k === 'emp') campEmp();
     else if (k === 'wpn' && walk) pickW((wpn + 1) % 3);
   };
   const move = (e) => {
     const t = tcP.get(e.pointerId); if (!t) return; e.preventDefault(); const [x, y] = tcXY(e);
-    if (t.k === 'tcl') stick(t, x, y); else if (t.k === 'tcr' || t.k === 'fire') look(t, x, y);
+    if (t.k === 'tcl') stick(t, x, y); else if (t.k === 'tcr' || t.k === 'fire' || t.k === 'aim') look(t, x, y);
   };
   const up = (e) => {
     const t = tcP.get(e.pointerId); if (!t) return; tcP.delete(e.pointerId); if (t.b) t.b.classList.remove('on');
@@ -689,6 +719,7 @@ if (TC) {
     else if (t.k === 'jmp') jmp = 0;
     else if (t.k === 'use') ku = 0;
     else if (t.k === 'down') kd = 0;
+    else if (t.k === 'aim') ads = 0;
   };
   for (const el of [$('tcl'), $('tcr'), ...tcEl.querySelectorAll('button')]) {
     el.addEventListener('pointerdown', down); el.addEventListener('pointermove', move);

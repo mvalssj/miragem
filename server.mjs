@@ -131,7 +131,7 @@ wss.on('connection', (ws, req) => {
       log(`+ ${p.name} entrou (${req.socket.remoteAddress})${MODE ? ' como ' + ROLES[p.role] : ''} · ${players.size} jogador(es)`);
     } else if (!p.ready) return;
     else if (m.t === 's' && vec(m.p) && fin(m.y) && fin(m.pi)) {
-      p.pos = m.p; p.yaw = m.y; p.pitch = m.pi; p.w = m.w === 1 || m.w === 2 ? m.w : 0; p.u = m.u ? 1 : 0;
+      p.pos = m.p; p.yaw = m.y; p.pitch = m.pi; p.w = m.w === 1 || m.w === 2 ? m.w : 0; p.u = m.u ? 1 : 0; p.ad = m.a ? 1 : 0;
       // missiles and grenades in flight: [kind, x, y, z, vx, vy, vz], at most 6
       p.pj = Array.isArray(m.pj) ? m.pj.slice(0, 6).filter((q) => Array.isArray(q) && q.length === 7 && q.every(fin) && (q[0] === 0 || q[0] === 1)) : [];
     }
@@ -189,11 +189,13 @@ setInterval(() => { for (const c of wss.clients) { if (!c.isAlive) { c.terminate
 
 // 20 times a second: everyone's position, health and score
 // 10 times a second: the campaign (enemies, objectives)
-setInterval(() => { if (MODE) try { camp.tick(0.1); } catch (e) { log('! erro na campanha: ' + e.stack); } }, 100);
+// focus: while every living player in the campaign aims, the fight runs at half speed (eased so it never snaps)
+let TS = 1;
+setInterval(() => { if (MODE) try { const ps = [...players.values()].filter((p) => p.ready && p.alive); const tg = ps.length && ps.every((p) => p.ad) ? 0.5 : 1; TS += (tg - TS) * 0.4; if (Math.abs(TS - 1) < 0.01) TS = 1; camp.tick(0.1 * TS); } catch (e) { log('! erro na campanha: ' + e.stack); } }, 100);
 
 setInterval(() => {
   if (!players.size) return;
-  all({ t: 'st', l: [...players.values()].filter((p) => p.ready).map((p) => [p.id, p.pos[0], p.pos[1], p.pos[2], p.yaw, p.pitch, p.hp, p.alive ? 1 : 0, p.k, p.d, p.name, p.w, p.pj]) });
+  all({ t: 'st', ts: Math.round(TS * 100) / 100, l: [...players.values()].filter((p) => p.ready).map((p) => [p.id, p.pos[0], p.pos[1], p.pos[2], p.yaw, p.pitch, p.hp, p.alive ? 1 : 0, p.k, p.d, p.name, p.w, p.pj]) });
 }, 50);
 
 server.listen(PORT, HOST, () => {

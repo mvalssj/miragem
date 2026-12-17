@@ -5,17 +5,20 @@
 // the weapons (and V to fly). The server keeps health, kills and respawns; each client checks its own shots
 // against the terrain and the other players and reports hits.
 const EYE = 1.62, MAXP = 16, NTR = 48, NPJ = 40, NEX = 16, NADES = 3, MYPJ = 6;
-// 0 rifle, 1 pistol, 2 guided missile; grenades are thrown with the right button
+// 0 rifle, 1 pistol, 2 guided missile; grenades: G / RB; the right button aims
 const WPN = [{ n: 'Rifle', mag: 30, rel: 1.9, rate: 0.1, auto: 1 }, { n: 'Pistola', mag: 12, rel: 1.3, rate: 0.17, auto: 0 }, { n: 'Míssil teleguiado', mag: 1, rel: 2.6, rate: 0.4, auto: 0 }];
 const WNAME = ['rifle', 'pistola', 'míssil', 'granada'];
 const VM = [[0.19, 0.19, 0.5], [0.15, 0.14, 0.4], [0.27, 0.2, 0.4]];   // viewmodel: right, down, forward
 const MUZ = [[0.19, 0.15, 1.1], [0.15, 0.09, 0.56], [0.27, 0.1, 1.05]];   // muzzle: right, down, forward
+const AIM = [[0, 0.19, 0.36], [0, 0.098, 0.34], [0.13, 0.2, 0.36]];        // viewmodel while aiming: sights on the centre line
+// aiming (right button, LT, the Aim button): the view narrows; in the campaign it also slows the fight while the focus lasts
+const FOCO = 6; let foco = FOCO, slowK = 1, focoS = '';
 const GUNM = meshes[30], AVA = meshes[31], FLASH = meshes[32], TRC = meshes[33], PIST = meshes[34], LAUN = meshes[35], MISM = meshes[36], NADM = meshes[37], BALL = meshes[38];
 // instance layout: 4 in hand, 5 per player (body, 3 weapons, flash), tracers, projectiles (missile, grenade, exhaust), explosions (fire, smoke)
 const A0 = 4, TR0 = A0 + MAXP * 5, P0 = TR0 + NTR, E0 = P0 + NPJ * 3, SEA = E0 + NEX * 7;
 // campaign (campaign.js): 6 per enemy (hull, robed body, missile body, eye, rifle, cannon), 3 per objective node (base, core, light pillar),
 // enemy bolts, ECO orbs (mine + one per player) and the EMP pulse
-const NEN = 48, NND = 18, NBO = 40, CB = SEA + 1, ND0 = CB + NEN * 6, BO0 = ND0 + NND * 3, EC0 = BO0 + NBO, NDR = 12, DR0 = EC0 + MAXP + 2, NDYN = DR0 + NDR;
+const NEN = 48, NND = 18, NBO = 40, CB = SEA + 1, ND0 = CB + NEN * 12, BO0 = ND0 + NND * 3, EC0 = BO0 + NBO, NDR = 12, DR0 = EC0 + MAXP + 2, NDYN = DR0 + NDR;
 const SEAM = meshes[39], ARMS = [meshes[40], meshes[41], meshes[42]], VIEWW = [meshes[43], meshes[44], meshes[45]];
 const DYN = new Float32Array(NDYN * 12), ibDyn = device.createBuffer({ size: DYN.byteLength, usage: BU.VERTEX | BU.COPY_DST });
 const TR = new Float64Array(NTR * 8); // tracers: origin, direction, length, start time
@@ -27,7 +30,7 @@ let dashT = 0, dashCd = 0, iframeT = 0, dashX = 0, dashZ = 0;
 let ws = null, online = false, myId = -1, hitT = 0, hurtT = 0, MXHP = 100, beatT = 0;
 const players = new Map(); // id -> remote player
 const slots = new Int32Array(MAXP).fill(-1);
-const hudEl = $('u'), hpEl = $('hp'), amEl = $('am'), feedEl = $('kf'), sbEl = $('sb'), deadEl = $('dd'), hmEl = $('hm'), netEl = $('ns');
+const slEl = $('sl'), hudEl = $('u'), hpEl = $('hp'), amEl = $('am'), feedEl = $('kf'), sbEl = $('sb'), deadEl = $('dd'), hmEl = $('hm'), netEl = $('ns');
 
 // ---------------------------------------------------------------- terrain queries (the collision bricks, in metres)
 function sdp(px, py, pz) {
@@ -99,7 +102,7 @@ function reload() { if (alive && reloadT <= 0 && ammoW[wpn] < WPN[wpn].mag) { re
 function pickW(i) { if (i === wpn || !alive) return; wpn = i; reloadT = 0; swapT = 0.3; fireT = max(fireT, 0.3); firing = 0; click(0.35); hudText(); }
 function shoot() {
   const fx = F[FX], fy = F[FY], fz = F[FZ], rx = F[RX], rz = F[RZ], ux = F[UX], uy = F[UY], uz = F[UZ];
-  const mv = sqrt(F[VX] * F[VX] + F[VZ] * F[VZ]), spr = (wpn ? 0.003 : 0.006) + mv * 0.004 + (grounded ? 0 : 0.03) + recoil * 0.02;
+  const mv = sqrt(F[VX] * F[VX] + F[VZ] * F[VZ]), spr = ((wpn ? 0.003 : 0.006) + mv * 0.004 + (grounded ? 0 : 0.03) + recoil * 0.02) * (1 - 0.6 * adsK);
   const a = (rnd() - 0.5) * spr, b = (rnd() - 0.5) * spr;
   let dx = fx + rx * a + ux * b, dy = fy + uy * b, dz = fz + rz * a + uz * b; const dl = sqrt(dx * dx + dy * dy + dz * dz); dx /= dl; dy /= dl; dz /= dl;
   const ox = F[CX], oy = F[CY], oz = F[CZ];
@@ -195,6 +198,8 @@ function tracer(ox, oy, oz, ex, ey, ez) {
 function tick(dt) {
   fireT -= dt; hitT -= dt; hurtT -= dt; dashCd -= dt; iframeT -= dt; recoil = max(0, recoil - dt * 6); flashT -= dt; swapT -= dt; nadeT -= dt;
   if (nades < NADES && (nadeRe += dt) > 12) { nades++; nadeRe = 0; }
+  const aiming = ads && alive && walk && !menu ? 1 : 0; adsK += (aiming - adsK) * (1 - exp(-dt * 12)); TZ = TANH * (1 - 0.42 * adsK);
+  if (CAMP) { foco = aiming ? max(0, foco - dt * (slowK < 0.95 ? 1 : 0.25)) : min(FOCO, foco + dt * 0.5); const s = 'Foco ' + '▮'.repeat(Math.ceil(foco / 1.2)) + '▯'.repeat(5 - Math.ceil(foco / 1.2)); if (s !== focoS) { focoS = s; hudText(); } }
   if (reloadT > 0 && (reloadT -= dt) <= 0) { ammoW[relW] = WPN[relW].mag; fx(RELOAD, 1); }
   if (alive && hp > 0 && hp < 30 && (beatT -= dt) < 0) { beatT = 0.75 + hp / 60; fx(BEAT, 1 - hp / 45); }
   if (alive && !ammoW[wpn] && reloadT <= 0 && fireT <= 0) reload();
@@ -220,13 +225,14 @@ function drawDyn(r) {
   const cx = F[CX], cy = F[CY], cz = F[CZ], fx = F[FX], fy = F[FY], fz = F[FZ], rx = F[RX], rz = F[RZ], ux = F[UX], uy = F[UY], uz = F[UZ], t = F[TIME];
   // the weapon in hand, low and to the right, bobbing with the stride, kicking back when it fires, dipping to reload or swap
   const rl = reloadT > 0 ? sin(min(reloadT / WPN[wpn].rel, 1) * PI) : 0, sw = swapT > 0 ? swapT / 0.3 : 0;
-  const bx = sin(bobT * 1.7) * 0.012, by = abs(cos(bobT * 1.7)) * 0.014 - recoil * 0.012 - 0.02;
+  const bq = 1 - 0.8 * adsK, bx = sin(bobT * 1.7) * 0.012 * bq, by = (abs(cos(bobT * 1.7)) * 0.014 - 0.02) * bq - recoil * 0.012;
+  const vm = (i, c) => VM[i][c] + (AIM[i][c] - VM[i][c]) * adsK;
   for (let i = 0; i < 3; i++) {
-    const [vr, vd, vf] = VM[i], back = vf - recoil * 0.035 - rl * 0.1, down = vd + rl * 0.12 + sw * 0.35;
+    const vr = vm(i, 0), vd = vm(i, 1), vf = vm(i, 2), back = vf - recoil * 0.035 - rl * 0.1, down = vd + rl * 0.12 + sw * 0.35;
     const o = put(i, cx + rx * (vr + bx) + ux * (by - down) + fx * back, cy + uy * (by - down) + fy * back, cz + rz * (vr + bx) + uz * (by - down) + fz * back, alive && walk && wpn === i ? 1 : 0, 7, 0);
     qyp(o, F[YAW], F[PIT] + recoil * 0.03 - rl * 0.5 - sw * 0.6);
   }
-  const [mr, md, mf] = MUZ[wpn];
+  const mr = vm(wpn, 0) + MUZ[wpn][0] - VM[wpn][0], md = vm(wpn, 1) + MUZ[wpn][1] - VM[wpn][1], mf = vm(wpn, 2) + MUZ[wpn][2] - VM[wpn][2];
   let o = put(3, cx + rx * mr - ux * md + fx * mf, cy - uy * md + fy * mf, cz + rz * mr - uz * md + fz * mf, flashT > 0 && walk ? (wpn === 2 ? 0.25 : 0.11) + rnd() * 0.05 : 0, 9, 0);
   qyp(o, F[YAW] + rnd(), F[PIT]);
   // other players: body, the weapon they hold, muzzle flash
@@ -287,7 +293,7 @@ function hudText() {
   const v = alive ? hp : 0, hb = hpEl.parentNode;
   hpEl.textContent = v; hb.style.setProperty('--hp', v / MXHP); hb.classList.toggle('low', v / MXHP < 0.3);
   const emp = CAMP ? `<span class=${empT > 0 ? 'cd' : ''}>EMP ${empT > 0 ? Math.ceil(empT) + ' s' : 'pronto'}</span>` : '';
-  const h = `<small>${WPN[wpn].n}</small><b>${reloadT > 0 ? '··' : ammoW[wpn]}</b><i>/ ${WPN[wpn].mag}</i><em><span>Granadas ${'▮'.repeat(nades)}${'▯'.repeat(NADES - nades)}</span>${emp}<span class=${dashCd > 0 ? 'cd' : ''}>Esquiva ${dashCd > 0 ? Math.ceil(dashCd) + ' s' : 'pronta'}</span></em>`;
+  const h = `<small>${WPN[wpn].n}</small><b>${reloadT > 0 ? '··' : ammoW[wpn]}</b><i>/ ${WPN[wpn].mag}</i><em><span>Granadas ${'▮'.repeat(nades)}${'▯'.repeat(NADES - nades)}</span>${emp}${CAMP ? `<span class=${foco < 1 ? 'cd' : ''}>${focoS}</span>` : ''}<span class=${dashCd > 0 ? 'cd' : ''}>Esquiva ${dashCd > 0 ? Math.ceil(dashCd) + ' s' : 'pronta'}</span></em>`;
   amEl.classList.toggle('low', ammoW[wpn] <= WPN[wpn].mag * 0.25);
   if (amEl.innerHTML !== h) amEl.innerHTML = h;
 }
@@ -357,6 +363,7 @@ function joinGame(name) {
       case 'join': addPlayer(m.id, m.name); feed(`<b>${esc(m.name)}</b> entrou`); break;
       case 'leave': feed(`<b>${esc(nameOf(m.id))}</b> saiu`); dropPlayer(m.id); break;
       case 'st':
+        slowK = m.ts || 1; slEl.className = slowK < 0.9 ? 'on' : '';
         for (const r of m.l) {
           if (r[0] === myId) { myK = r[8]; myD = r[9]; continue; }
           const p = players.get(r[0]) || addPlayer(r[0], r[10]); if (!p) continue;
@@ -394,7 +401,7 @@ function joinGame(name) {
       default: if (CAMP) campMsg(m);
     }
   };
-  if (!sendLoop) sendLoop = setInterval(() => { if (online) send({ t: 's', p: [+F[CX].toFixed(2), +F[CY].toFixed(2), +F[CZ].toFixed(2)], y: +F[YAW].toFixed(3), pi: +F[PIT].toFixed(3), w: wpn, u: ku && alive ? 1 : 0, pj: PJ.map((q) => [q.k, +q.x.toFixed(2), +q.y.toFixed(2), +q.z.toFixed(2), +q.vx.toFixed(1), +q.vy.toFixed(1), +q.vz.toFixed(1)]) }); }, 50);
+  if (!sendLoop) sendLoop = setInterval(() => { if (online) send({ t: 's', p: [+F[CX].toFixed(2), +F[CY].toFixed(2), +F[CZ].toFixed(2)], y: +F[YAW].toFixed(3), pi: +F[PIT].toFixed(3), w: wpn, u: ku && alive ? 1 : 0, a: CAMP && adsK > 0.5 && foco > 0 ? 1 : 0, pj: PJ.map((q) => [q.k, +q.x.toFixed(2), +q.y.toFixed(2), +q.z.toFixed(2), +q.vx.toFixed(1), +q.vy.toFixed(1), +q.vz.toFixed(1)]) }); }, 50);
 }
 // map buttons in the menu: online the server switches everyone; solo the page reloads with ?mapa=
 function setMap(i) { if (online) send({ t: 'map', m: i }); else location.search = '?mapa=' + ['deserto', 'praia', 'abismo'][i]; }
