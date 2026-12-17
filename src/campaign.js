@@ -292,6 +292,20 @@ function compass(dt) {
 
 // ---------------------------------------------------------------- drawing: enemies, nodes and light pillars, bolts, ECO
 const hideI = (i) => put(i, 0, 0, 0, 0, 7, 0);
+// orient instance o so the model's +z points along f and its +y leans toward u (rotation matrix to quaternion)
+function qBasis(o, f, u) {
+  let zl = hypot(f[0], f[1], f[2]) || 1; const Z = [f[0] / zl, f[1] / zl, f[2] / zl];
+  let X = [u[1] * Z[2] - u[2] * Z[1], u[2] * Z[0] - u[0] * Z[2], u[0] * Z[1] - u[1] * Z[0]]; const xl = hypot(X[0], X[1], X[2]) || 1; X = X.map((v) => v / xl);
+  const Y = [Z[1] * X[2] - Z[2] * X[1], Z[2] * X[0] - Z[0] * X[2], Z[0] * X[1] - Z[1] * X[0]];
+  const m00 = X[0], m11 = Y[1], m22 = Z[2], tr = m00 + m11 + m22; let qx, qy, qz, qw;
+  if (tr > 0) { const s = sqrt(tr + 1) * 2; qw = s / 4; qx = (Y[2] - Z[1]) / s; qy = (Z[0] - X[2]) / s; qz = (X[1] - Y[0]) / s; }
+  else if (m00 > m11 && m00 > m22) { const s = sqrt(1 + m00 - m11 - m22) * 2; qw = (Y[2] - Z[1]) / s; qx = s / 4; qy = (Y[0] + X[1]) / s; qz = (Z[0] + X[2]) / s; }
+  else if (m11 > m22) { const s = sqrt(1 + m11 - m00 - m22) * 2; qw = (Z[0] - X[2]) / s; qx = (Y[0] + X[1]) / s; qy = s / 4; qz = (Z[1] + Y[2]) / s; }
+  else { const s = sqrt(1 + m22 - m00 - m11) * 2; qw = (X[1] - Y[0]) / s; qx = (Z[0] + X[2]) / s; qy = (Z[1] + Y[2]) / s; qz = s / 4; }
+  DYN[o + 4] = qx; DYN[o + 5] = qy; DYN[o + 6] = qz; DYN[o + 7] = qw;
+}
+// my ECO's motion state
+const EB = { t: 0, next: 4, side: 1, hop: -9, scan: -9, glance: -9, sx: 0, sy: 0, p: [0, 0, 0], v: [0, 0, 0], l: [0, 0, -1], cx: 0, cy: 0, cz: 0 };
 // one model per enemy kind, packed per kind from CB + NEN * 6 so each draw covers only the enemies of its kind
 const VILM = [meshes[46], meshes[47], meshes[48], meshes[49], meshes[50], meshes[51]], VB = CB + NEN * 6, VN = [0, 0, 0, 0, 0, 0], ECOB = meshes[52];
 function campPut(t) {
@@ -338,16 +352,37 @@ function campPut(t) {
   }
   // ECO: a small cyan light hovering at my shoulder and at every teammate's (gone if ECO was handed over)
   const eco = !objS || objS.eco;
-  // mine floats ahead at my right, mostly watching where I look, now and then turning to glance back at me
+  // mine: a spring pulls it toward a spot ahead at my side that drifts about; it lags on turns, banks into its moves,
+  // swaps sides or bobs up now and then, watches where I look, scans around, and glances back at me
   hideI(EC0);
-  const ex = F[CX] + F[RX] * 0.55 + F[FX] * 0.95, ey = F[CY] + 0.24 + sin(t * 2) * 0.025, ez = F[CZ] + F[RZ] * 0.55 + F[FZ] * 0.95;
-  const ph = t % 9, gk = ph > 7 ? sin((ph - 7) / 2 * PI) : 0, yw0 = F[YAW] - 0.3; let dy = atan2(F[CX] - ex, ez - F[CZ]) - yw0; dy = atan2(sin(dy), cos(dy));
-  qyp(put(ER0, ex, ey, ez, eco && alive && walk ? 0.045 : 0, 14, 0.95), yw0 + dy * gk, F[PIT] * 0.4 * (1 - gk) + sin(t * 1.3) * 0.08);
+  const on0 = eco && alive && walk, sc0 = 0.045, dt = clamp(t - EB.t, 0, 0.05); EB.t = t;
+  if (t > EB.next) {
+    const r = Math.random(); EB.next = t + 6 + Math.random() * 6;
+    if (r < 0.3) EB.side = -EB.side; else if (r < 0.55) EB.hop = t; else if (r < 0.85) { EB.scan = t; EB.sx = Math.random() * 2 - 1; EB.sy = Math.random() * 0.6 - 0.2; } else EB.glance = t;
+  }
+  const aimO = adsK * 0.25, sd0 = EB.side * (0.55 + aimO), hop = t - EB.hop < 1.2 ? sin((t - EB.hop) / 1.2 * PI) * 0.22 : 0;
+  const wr = sin(t * 0.71) * 0.12 + sin(t * 1.9) * 0.03, wu = sin(t * 1.13 + 1) * 0.06 + hop + aimO * 0.3, wf = sin(t * 0.53 + 2) * 0.1;
+  const tx = F[CX] + F[RX] * (sd0 + wr) + F[FX] * (0.95 + wf), ty = F[CY] + 0.24 + wu, tz = F[CZ] + F[RZ] * (sd0 + wr) + F[FZ] * (0.95 + wf);
+  const cvx = (F[CX] - EB.cx) / (dt || 1), cvy = (F[CY] - EB.cy) / (dt || 1), cvz = (F[CZ] - EB.cz) / (dt || 1); EB.cx = F[CX]; EB.cy = F[CY]; EB.cz = F[CZ];
+  const P = EB.p, V = EB.v;
+  if (!on0 || (P[0] - tx) ** 2 + (P[1] - ty) ** 2 + (P[2] - tz) ** 2 > 9) { P[0] = tx; P[1] = ty; P[2] = tz; V[0] = cvx; V[1] = cvy; V[2] = cvz; }
+  const acc = [0, 0, 0], tg = [tx, ty, tz], cv = [cvx, cvy, cvz];
+  for (let c = 0; c < 3; c++) { acc[c] = (tg[c] - P[c]) * 30 + (cv[c] - V[c]) * 7; V[c] += acc[c] * dt; P[c] += V[c] * dt; }
+  // where it looks: my aim, a scan target, or me; eased so it turns its head instead of snapping
+  const sk = t - EB.scan < 2.2 ? sin((t - EB.scan) / 2.2 * PI) : 0, gk = t - EB.glance < 1.6 ? sin((t - EB.glance) / 1.6 * PI) : (t % 11 > 9.6 ? sin((t % 11 - 9.6) / 1.4 * PI) : 0);
+  let lx = F[FX] * 30 + (F[RX] * EB.sx * 18) * sk, ly = F[FY] * 30 + EB.sy * 12 * sk, lz = F[FZ] * 30 + (F[RZ] * EB.sx * 18) * sk;
+  const fk = firing ? 0 : gk, mx = F[CX] - P[0], my = F[CY] - P[1], mz = F[CZ] - P[2], ml = hypot(mx, my, mz) || 1, ll = hypot(lx, ly, lz) || 1;
+  lx = lx / ll * (1 - fk) + mx / ml * fk; ly = ly / ll * (1 - fk) + my / ml * fk; lz = lz / ll * (1 - fk) + mz / ml * fk;
+  const ke = 1 - exp(-dt * 7), L = EB.l; L[0] += (lx - L[0]) * ke; L[1] += (ly - L[1]) * ke; L[2] += (lz - L[2]) * ke;
+  const up = [clamp(acc[0] * 0.012, -0.6, 0.6) + sin(t * 2.3) * 0.04, 1, clamp(acc[2] * 0.012, -0.6, 0.6) + cos(t * 1.7) * 0.04];
+  o = put(ER0, P[0], P[1] + sin(t * 2) * 0.012, P[2], on0 ? sc0 : 0, 14, 0.95); qBasis(o, L, up); DYN[o + 10] = 1 / sc0;
   for (let s = 0; s < MAXP; s++) {
     const p = slots[s] >= 0 ? players.get(slots[s]) : null, on = eco && p && p.alive;
     const sy = p ? sin(p.yaw) : 0, cw = p ? cos(p.yaw) : 0;
     hideI(EC0 + 1 + s);
-    qyp(put(ER0 + 1 + s, p ? p.x + cw * 0.45 : 0, p ? p.y + 0.25 + sin(t * 2 + s) * 0.06 : 0, p ? p.z + sy * 0.45 : 0, on ? 0.13 : 0, 14, 0.95), p ? p.yaw - 0.2 : 0, sin(t * 1.3 + s) * 0.1);
+    const ws = sin(t * 0.7 + s * 2) * 0.18, wy = sin(t * 1.1 + s) * 0.08 + sin(t * 2 + s) * 0.03, yw = p ? p.yaw - 0.2 + sin(t * 0.43 + s) * 0.5 : 0;
+    o = put(ER0 + 1 + s, p ? p.x + cw * (0.45 + ws) + sy * ws * 0.6 : 0, p ? p.y + 0.25 + wy : 0, p ? p.z + sy * (0.45 + ws) - cw * ws * 0.6 : 0, on ? 0.13 : 0, 14, 0.95);
+    qBasis(o, [sin(yw), sin(t * 0.9 + s) * 0.15, -cos(yw)], [cos(t * 0.7 + s * 2) * 0.12, 1, sin(t * 1.3 + s) * 0.08]); DYN[o + 10] = 1 / 0.13;
   }
   // the EMP pulse: a sphere of light that swells to its reach (15 m; 28 m in the desert, where drones keep their distance)
   const ea = t - empAt[3];

@@ -547,9 +547,22 @@ ${ABYSS ? `    alb = mix(vec3f(.62, .28, .12), vec3f(.42, .16, .48), fract(hue *
     alb += vec3f(.2, .19, .18) * eg * (.6 + .4 * F.h);
     alb = mix(alb, vec3f(.032, .034, .038) * (.8 + .4 * C.h), mk);
     alb = mix(alb, vec3f(.11, .1, .085) * (.75 + .5 * Wd.b), cl);
+    // ECO (seed > .9): an old field unit. Chipped paint down to bare metal, fine scratches, dust settled on top,
+    // grime streaked down from the seam and dark underneath; instance ts = 1 / scale, so lp is the model's own space
+    let ec = step(.9, sd); let lp = (i.op - sd * 37.) * ts;
+    let chip = ss(.56, .66, C.h * .55 + F.h * .45 + eg * .5 + ss(.6, 1., abs(lp.x)) * .12) * hl * ec;
+    let scr = ss(.9, .96, textureSampleLevel(tD, sR, vec2f(lp.x * 2.2 + lp.y * 1.1, lp.z * .35 - lp.y * .3), 1.).b) * hl * ec;
+    let stk = textureSampleLevel(tD, sR, vec2f(lp.x * 1.4 + lp.z * 1.1, lp.y * .16), 1.).b;
+    let grime = (ss(.15, -.75, lp.y) * .55 + ss(.45, .75, stk) * ss(.05, -.55, lp.y) * .45 + (1. - hl - gl) * .25) * ec;
+    let dust = ss(.35, .9, on.y) * ss(.35, .7, B.h * .6 + C.h * .4) * .6 * ec;
+    alb = mix(alb, vec3f(.36, .36, .38) * (.75 + .5 * F.h), chip);
+    alb = mix(alb, vec3f(.5, .5, .5), scr * .5 * (1. - chip));
+    alb *= 1. - grime * .6;
+    alb = mix(alb, vec3f(.5, .42, .3) * (.8 + .3 * C.h), dust);
     let gc = select(select(select(vec3f(1., .3, .07), vec3f(.75, .25, 1.), sd > .25), vec3f(.3, 1., .6), sd > .5), vec3f(.35, .9, 1.), sd > .9);
-    alb = mix(alb, vec3f(.02), gl); emi = gc * gl * 4. * (.75 + .25 * sin(g.cam.w * 4. + i.wp.y * 3.));
-    gloss = .55 * hl + .25 * eg + .7 * mk + .12 * cl; bump = .35 * hl + .2 * mk + .8 * cl; vao = 1.;
+    let flk = 1. - ec * .55 * step(.93, fract(sin(floor(g.cam.w * 14.) * 91.7) * 437.6));   // ECO's worn light stutters now and then
+    alb = mix(alb, vec3f(.02), gl); emi = gc * gl * 4. * (.75 + .25 * sin(g.cam.w * 4. + i.wp.y * 3.)) * flk;
+    gloss = (.55 * hl + .25 * eg + .7 * mk + .12 * cl) * (1. - grime * .6 - dust * .8) + chip * .35 + scr * .2; bump = .35 * hl + .2 * mk + .8 * cl; vao = 1.;
   } else if (mat == 12) {
     // the sea: grey-green water, reflecting the overcast sky, foam rolling in toward the shore
     let s1 = textureSampleLevel(tW, sR, i.wp.xz * .045 + g.cam.w * vec2f(.004, .002), 0.).ba;
