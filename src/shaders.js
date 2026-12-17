@@ -517,7 +517,12 @@ ${ABYSS ? `    alb = mix(vec3f(.62, .28, .12), vec3f(.42, .16, .48), fract(hue *
     alb = mix(alb, vec3f(.62, .48, .30) * (.85 + .3 * C.h) - vec3f(.05, .04, .03) * F.h, tn);
     alb = mix(alb, vec3f(.27, .19, .11) * (.8 + .35 * C.h) - vec3f(.04, .03, .02) * F.h, gv);
     alb = mix(alb, vec3f(.25, .26, .16) * (.8 + .3 * Wd.b + .15 * C.h), sv);
-    gloss = .72 * st + .22 * pl + .35 * wd + .28 * tn + .18 * gv + .04 * sv; bump = .12 + .2 * (pl + tn) + .45 * gv + .6 * sv; vao = 1.;
+    // chamfered edges (aux .025 lower) show worn bare metal / rubbed polymer; .135 = moulded knuckle and cuff pads
+    let est = st * ss(.99, .98, i.ao); let epl = pl * ss(.872, .865, i.ao); let ewd = wd * ss(.49, .48, i.ao); let etn = tn * ss(.29, .282, i.ao);
+    let kp = gv * ss(.165, .145, i.ao);
+    alb += vec3f(.16, .16, .165) * est * (.6 + .4 * F.h) + vec3f(.05) * epl + vec3f(.06, .04, .02) * ewd + vec3f(.08, .07, .05) * etn;
+    alb = mix(alb, vec3f(.12, .10, .08) * (.85 + .3 * C.h), kp);
+    gloss = .72 * st * (.85 + .3 * F.h) + .2 * est + .22 * pl + .1 * epl + .35 * wd + .28 * tn + .18 * gv + .1 * kp + .04 * sv; bump = .12 + .2 * (pl + tn) + .45 * gv + .3 * kp + .6 * sv; vao = 1.;
   } else if (mat == 8) {
     // traveller: a robe in the player's colour, a pale head wrap, a dark eye slit
     let h = sd * 6.;

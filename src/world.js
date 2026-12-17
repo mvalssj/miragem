@@ -676,45 +676,57 @@ function meshPalm() {
 }
 // weapon parts: aux 1 = dark steel, 0.88 = black polymer / rubber, 0.5 = wood, 0.3 = sand-coloured polymer
 const STL = 1, PLY = 0.88, TAN = 0.3, UPZ = () => [0, 0, 1], UPX = () => [1, 0, 0];
-function part(m, a, f) { const n = m.aux.length; f(); for (let k = n; k < m.aux.length; k++) m.aux[k] = a; }
+// chamfer faces from Mesh.bsweep get aux 0.025 lower: the shader reads them as worn edges
+function part(m, a, f) { const n = m.aux.length; f(); for (let k = n; k < m.aux.length; k++) m.aux[k] = a - (m.ed && m.ed[k] ? 0.025 : 0); }
 // rifle: a modern carbine, grip at the origin, barrel along +z (muzzle near z 0.66, y 0.075)
-function meshGun() {
-  const m = new Mesh();
+function meshGun(hi) {
+  const m = new Mesh(), S = hi ? m.bsweep.bind(m) : m.sweep.bind(m), sd = (n) => (hi ? n * 2 : n); // hi: first-person version
   part(m, STL, () => {
-    m.sweep([[0, 0.078, -0.15], [0, 0.078, 0.2]], 0.05, 0.046);                       // upper receiver
-    m.sweep([[0, 0.036, -0.12], [0, 0.036, 0.1]], 0.044, 0.04);                       // lower receiver
-    m.sweep([[0, 0.012, 0.035], [0, 0.012, 0.108]], 0.05, 0.03);                      // magazine well
-    m.sweep([[0, 0.106, -0.15], [0, 0.106, 0.44]], 0.022, 0.01);                      // top rail
-    for (let z = -0.14; z < 0.43; z += 0.016) m.sweep([[0, 0.114, z], [0, 0.114, z + 0.008]], 0.027, 0.007); // rail teeth
-    m.sweep([[0, 0.096, -0.178], [0, 0.096, -0.15]], 0.038, 0.012);                   // charging handle
+    S([[0, 0.078, -0.15], [0, 0.078, 0.2]], 0.05, 0.046);                       // upper receiver
+    S([[0, 0.036, -0.12], [0, 0.036, 0.1]], 0.044, 0.04);                       // lower receiver
+    S([[0, 0.012, 0.035], [0, 0.012, 0.108]], 0.05, 0.03);                      // magazine well
+    S([[0, 0.106, -0.15], [0, 0.106, 0.44]], 0.022, 0.01);                      // top rail
+    for (let z = -0.14; z < 0.43; z += 0.016) S([[0, 0.114, z], [0, 0.114, z + 0.008]], 0.027, 0.007); // rail teeth
+    S([[0, 0.096, -0.178], [0, 0.096, -0.15]], 0.038, 0.012);                   // charging handle
     m.tube([[0.03, 0.085, -0.085], [0.044, 0.085, -0.065]], 0.009, 10, true);         // forward assist
     m.tube([[0, 0.07, -0.15], [0, 0.07, -0.33]], 0.016, 12, true);                    // buffer tube
-    m.tube([[0, 0.075, 0.4], [0, 0.075, 0.6]], 0.0105, 12, false);                   // barrel
-    m.sweep([[0, 0.08, 0.465], [0, 0.08, 0.495]], 0.03, 0.036);                       // gas block
+    m.tube([[0, 0.075, 0.4], [0, 0.075, 0.6]], 0.0105, sd(12), false);                   // barrel
+    S([[0, 0.08, 0.465], [0, 0.08, 0.495]], 0.03, 0.036);                       // gas block
     m.tube([[0, 0.075, 0.595], [0, 0.075, 0.665]], 0.017, 10, true);                  // muzzle brake
-    m.sweep([[0, 0.128, 0.415], [0, 0.128, 0.435]], 0.022, 0.024);                    // front sight base
-    m.sweep([[0, 0.146, 0.422], [0, 0.146, 0.428]], 0.004, 0.016);                    // front sight post
-    m.sweep([[0, 0.128, -0.135], [0, 0.128, -0.11]], 0.022, 0.026);                   // rear sight
-    m.sweep([[0, 0.126, 0.0], [0, 0.126, 0.06]], 0.026, 0.018);                       // optic mount
-    m.sweep([[0, 0.012, -0.03], [0, -0.034, -0.022], [0, -0.042, 0.03], [0, -0.034, 0.07], [0, 0.012, 0.078]], 0.006, 0.012, UPX); // trigger guard
-    m.sweep([[0, 0.006, 0.012], [0, -0.026, 0.02]], 0.006, 0.006, UPZ);              // trigger
-    m.sweep([[-0.024, 0.05, -0.065], [-0.03, 0.05, -0.045]], 0.004, 0.01);           // selector
+    S([[0, 0.128, 0.415], [0, 0.128, 0.435]], 0.022, 0.024);                    // front sight base
+    S([[0, 0.146, 0.422], [0, 0.146, 0.428]], 0.004, 0.016);                    // front sight post
+    S([[0, 0.128, -0.135], [0, 0.128, -0.11]], 0.022, 0.026);                   // rear sight
+    S([[0, 0.126, 0.0], [0, 0.126, 0.06]], 0.026, 0.018);                       // optic mount
+    S([[0, 0.012, -0.03], [0, -0.034, -0.022], [0, -0.042, 0.03], [0, -0.034, 0.07], [0, 0.012, 0.078]], 0.006, 0.012, UPX); // trigger guard
+    S([[0, 0.006, 0.012], [0, -0.026, 0.02]], 0.006, 0.006, UPZ);              // trigger
+    S([[-0.024, 0.05, -0.065], [-0.03, 0.05, -0.045]], 0.004, 0.01);           // selector
+    if (hi) {
+      for (const z of [-0.1, 0.085]) m.tube([[-0.0235, 0.036, z], [0.0235, 0.036, z]], 0.0035, 8, true);   // takedown pins
+      m.tube([[-0.0215, 0.066, -0.03], [0.0215, 0.066, -0.03]], 0.0028, 8, true);                     // hammer pin
+      m.tube([[0, 0.075, 0.44], [0, 0.075, 0.455]], 0.03, 16, false);                                  // handguard nut
+      S([[0, 0.052, -0.34], [0, 0.03, -0.34]], 0.03, 0.006, UPZ);                                      // sling plate
+    }
   });
   part(m, PLY, () => {
-    m.sweep([[0.026, 0.082, -0.02], [0.026, 0.082, 0.065]], 0.003, 0.024);            // ejection port
-    for (const z of [0.61, 0.628, 0.646]) for (const x of [-0.016, 0.016]) m.sweep([[x, 0.075, z], [x, 0.075, z + 0.008]], 0.006, 0.02); // brake ports
-    m.tube([[0, 0.152, -0.008], [0, 0.152, 0.068]], 0.021, 14, true);                 // red-dot body
+    S([[0.026, 0.082, -0.02], [0.026, 0.082, 0.065]], 0.003, 0.024);            // ejection port
+    for (const z of [0.61, 0.628, 0.646]) for (const x of [-0.016, 0.016]) S([[x, 0.075, z], [x, 0.075, z + 0.008]], 0.006, 0.02); // brake ports
+    m.tube([[0, 0.152, -0.008], [0, 0.152, 0.068]], 0.021, sd(14), true);                 // red-dot body
     m.tube([[0, 0.152, 0.062], [0, 0.152, 0.075]], 0.025, 14, false);                 // red-dot hood
-    m.sweep([[0, 0.04, -0.445], [0, 0.038, -0.46]], 0.046, 0.13);                     // butt pad
-    for (let z = 0.245; z < 0.42; z += 0.05) for (const x of [-0.033, 0.033]) m.sweep([[x, 0.075, z], [x, 0.075, z + 0.028]], 0.004, 0.011); // handguard slots
-    m.sweep([[0, -0.162, 0.13], [0, -0.172, 0.142]], 0.03, 0.08, UPZ);               // magazine base plate
+    S([[0, 0.04, -0.445], [0, 0.038, -0.46]], 0.046, 0.13);                     // butt pad
+    for (let z = 0.245; z < 0.42; z += 0.05) for (const x of [-0.033, 0.033]) S([[x, 0.075, z], [x, 0.075, z + 0.028]], 0.004, 0.011); // handguard slots
+    S([[0, -0.162, 0.13], [0, -0.172, 0.142]], 0.03, 0.08, UPZ);               // magazine base plate
+    if (hi) {
+      for (let k = 0; k < 7; k++) { const t = k / 7; S([[0, 0.0 - t * 0.1, 0.075 + t * 0.03], [0, -0.008 - t * 0.1, 0.077 + t * 0.03]], 0.003, 0.0095, UPZ); } // grip texture strips (front strap)
+      m.tube([[0.0255, 0.08, 0.2], [0.0255, 0.08, 0.44]], 0.0016, 6, true);                         // handguard seam
+    }
   });
   part(m, TAN, () => {
-    m.tube([[0, 0.075, 0.2], [0, 0.075, 0.44]], 0.034, 8, true);                     // handguard
-    m.sweep([[0, 0.02, -0.042], [0, -0.04, -0.062], [0, -0.108, -0.084]], 0.03, 0.05, UPZ); // pistol grip
-    m.sweep([[0, 0.058, -0.26], [0, 0.04, -0.445]], 0.038, (k) => 0.075 + k * 0.05); // stock
-    m.sweep([[0, 0.092, -0.3], [0, 0.092, -0.43]], 0.04, 0.022);                      // cheek riser
-    m.sweep([[0, 0.006, 0.072], [0, -0.05, 0.084], [0, -0.11, 0.106], [0, -0.162, 0.136]], 0.027, 0.07, UPZ); // magazine
+    m.tube([[0, 0.075, 0.2], [0, 0.075, 0.44]], 0.034, sd(8), true);                     // handguard
+    S([[0, 0.02, -0.042], [0, -0.04, -0.062], [0, -0.108, -0.084]], 0.03, 0.05, UPZ); // pistol grip
+    S([[0, 0.058, -0.26], [0, 0.04, -0.445]], 0.038, (k) => 0.075 + k * 0.05); // stock
+    S([[0, 0.092, -0.3], [0, 0.092, -0.43]], 0.04, 0.022);                      // cheek riser
+    S([[0, 0.006, 0.072], [0, -0.05, 0.084], [0, -0.11, 0.106], [0, -0.162, 0.136]], 0.027, 0.07, UPZ); // magazine
+    if (hi) for (const x of [-0.0145, 0.0145]) S([[x, -0.06, 0.088], [x, -0.112, 0.11], [x, -0.15, 0.131]], 0.003, 0.03, UPZ); // magazine side ribs
   });
   return m;
 }
@@ -729,110 +741,132 @@ function meshNomad() {
   return m;
 }
 // pistol: steel slide on a sand-coloured frame; muzzle near z 0.16, y 0.06
-function meshPistol() {
-  const m = new Mesh();
+function meshPistol(hi) {
+  const m = new Mesh(), S = hi ? m.bsweep.bind(m) : m.sweep.bind(m), sd = (n) => (hi ? n * 2 : n); // hi: first-person version
   part(m, STL, () => {
-    m.sweep([[0, 0.062, -0.075], [0, 0.062, 0.152]], 0.03, 0.034);                  // slide
+    S([[0, 0.062, -0.075], [0, 0.062, 0.152]], 0.03, 0.034);                  // slide
     m.tube([[0, 0.062, 0.148], [0, 0.062, 0.158]], 0.0075, 10, false);               // barrel crown
-    m.sweep([[0, 0.083, 0.132], [0, 0.083, 0.142]], 0.005, 0.009);                    // front sight
-    for (const x of [-0.006, 0.006]) m.sweep([[x, 0.083, -0.066], [x, 0.083, -0.054]], 0.005, 0.01); // rear sight
-    m.sweep([[0, 0.012, -0.01], [0, -0.024, -0.004], [0, -0.03, 0.034], [0, -0.02, 0.06], [0, 0.016, 0.066]], 0.006, 0.01, UPX); // trigger guard
-    m.sweep([[0, 0.01, 0.016], [0, -0.016, 0.022]], 0.005, 0.006, UPZ);              // trigger
+    S([[0, 0.083, 0.132], [0, 0.083, 0.142]], 0.005, 0.009);                    // front sight
+    for (const x of [-0.006, 0.006]) S([[x, 0.083, -0.066], [x, 0.083, -0.054]], 0.005, 0.01); // rear sight
+    S([[0, 0.012, -0.01], [0, -0.024, -0.004], [0, -0.03, 0.034], [0, -0.02, 0.06], [0, 0.016, 0.066]], 0.006, 0.01, UPX); // trigger guard
+    S([[0, 0.01, 0.016], [0, -0.016, 0.022]], 0.005, 0.006, UPZ);              // trigger
   });
   part(m, PLY, () => {
-    for (let z = -0.068; z < -0.02; z += 0.009) for (const x of [-0.0155, 0.0155]) m.sweep([[x, 0.064, z], [x, 0.064, z + 0.004]], 0.002, 0.026); // slide serrations
-    m.sweep([[0.008, 0.08, 0.0], [0.008, 0.08, 0.045]], 0.016, 0.003);               // ejection port
+    for (let z = -0.068; z < -0.02; z += 0.009) for (const x of [-0.0155, 0.0155]) S([[x, 0.064, z], [x, 0.064, z + 0.004]], 0.002, 0.026); // slide serrations
+    S([[0.008, 0.08, 0.0], [0.008, 0.08, 0.045]], 0.016, 0.003);               // ejection port
     m.tube([[0, 0.062, 0.157], [0, 0.062, 0.159]], 0.0042, 8, true);                 // bore
-    m.sweep([[0, -0.098, -0.07], [0, -0.108, -0.074]], 0.031, 0.058, UPZ);           // magazine base
+    S([[0, -0.098, -0.07], [0, -0.108, -0.074]], 0.031, 0.058, UPZ);           // magazine base
   });
   part(m, TAN, () => {
-    m.sweep([[0, 0.032, -0.05], [0, 0.032, 0.14]], 0.028, 0.022);                    // frame and dust cover
-    for (let z = 0.08; z < 0.135; z += 0.012) m.sweep([[0, 0.018, z], [0, 0.018, z + 0.006]], 0.03, 0.006); // accessory rail
-    m.sweep([[0, 0.025, -0.032], [0, -0.04, -0.052], [0, -0.1, -0.068]], 0.029, 0.052, UPZ); // grip
-    m.sweep([[0, 0.036, -0.055], [0, 0.03, -0.078]], 0.026, 0.012);                  // beavertail
+    S([[0, 0.032, -0.05], [0, 0.032, 0.14]], 0.028, 0.022);                    // frame and dust cover
+    for (let z = 0.08; z < 0.135; z += 0.012) S([[0, 0.018, z], [0, 0.018, z + 0.006]], 0.03, 0.006); // accessory rail
+    S([[0, 0.025, -0.032], [0, -0.04, -0.052], [0, -0.1, -0.068]], 0.029, 0.052, UPZ); // grip
+    S([[0, 0.036, -0.055], [0, 0.03, -0.078]], 0.026, 0.012);                  // beavertail
+    if (hi) for (let k = 0; k < 6; k++) { const y = 0.005 - k * 0.017, z = -0.04 - (0.025 - y) / 0.125 * 0.036; for (const x of [-0.0152, 0.0152]) S([[x, y, z], [x, y - 0.009, z - 0.0026]], 0.002, 0.04, UPZ); } // grip stippling panels
   });
   return m;
 }
 // guided-missile launcher: a sand-coloured tube with steel ends, an optic on the left and two grips
-function meshLauncher() {
-  const m = new Mesh();
-  part(m, TAN, () => m.tube([[0, 0.1, -0.48], [0, 0.1, 0.5]], 0.062, 16, false));    // launch tube
+function meshLauncher(hi) {
+  const m = new Mesh(), S = hi ? m.bsweep.bind(m) : m.sweep.bind(m), sd = (n) => (hi ? n * 2 : n); // hi: first-person version
+  part(m, TAN, () => m.tube([[0, 0.1, -0.48], [0, 0.1, 0.5]], 0.062, sd(16), false));    // launch tube
   part(m, STL, () => {
     m.tube([[0, 0.1, -0.56], [0, 0.1, -0.48]], (k) => [0.08, 0.065][k], 16, false);  // rear flare
     m.tube([[0, 0.1, 0.5], [0, 0.1, 0.6]], (k) => [0.066, 0.075][k], 16, false);      // front ring
     for (const z of [-0.3, 0.0, 0.3]) m.tube([[0, 0.1, z], [0, 0.1, z + 0.016]], 0.065, 16, false); // bands
-    m.sweep([[-0.06, 0.15, -0.05], [-0.06, 0.15, 0.09]], 0.035, 0.012);               // optic mount
+    S([[-0.06, 0.15, -0.05], [-0.06, 0.15, 0.09]], 0.035, 0.012);               // optic mount
     m.tube([[-0.085, 0.172, 0.12], [-0.085, 0.172, 0.135]], 0.021, 12, true);         // objective lens ring
-    m.sweep([[0, 0.012, -0.21], [0, -0.03, -0.205], [0, -0.034, -0.16], [0, 0.012, -0.15]], 0.006, 0.012, UPX); // trigger guard
+    S([[0, 0.012, -0.21], [0, -0.03, -0.205], [0, -0.034, -0.16], [0, 0.012, -0.15]], 0.006, 0.012, UPX); // trigger guard
   });
   part(m, PLY, () => {
     m.tube([[0, 0.1, 0.585], [0, 0.1, 0.59]], 0.066, 16, true);                      // dark front bore
     m.tube([[0, 0.1, -0.555], [0, 0.1, -0.55]], 0.077, 16, true);                    // dark rear bore
-    m.sweep([[-0.085, 0.172, -0.1], [-0.085, 0.172, 0.12]], 0.046, 0.054);            // optic body
+    S([[-0.085, 0.172, -0.1], [-0.085, 0.172, 0.12]], 0.046, 0.054);            // optic body
     m.tube([[-0.085, 0.172, -0.135], [-0.085, 0.172, -0.1]], 0.023, 12, true);        // eyepiece
     m.tube([[0, 0.1, -0.46], [0, 0.1, -0.3]], 0.07, 16, false);                      // shoulder pad
-    m.sweep([[0, 0.04, 0.06], [0, -0.07, 0.035]], 0.03, 0.045, UPZ);                 // front grip
-    m.sweep([[0, 0.04, -0.21], [0, -0.09, -0.24]], 0.03, 0.05, UPZ);                 // rear grip
+    S([[0, 0.04, 0.06], [0, -0.07, 0.035]], 0.03, 0.045, UPZ);                 // front grip
+    S([[0, 0.04, -0.21], [0, -0.09, -0.24]], 0.03, 0.05, UPZ);                 // rear grip
   });
   return m;
 }
-// first-person arms (only for my own view): tactical gloves (aux .18) and sand sleeves (aux .04), built in each
-// weapon's frame so they share its instance; +x is the screen's left. No rnd() here: it would shift the world seed.
-const GLV = 0.18, SLV = 0.04;
+// first-person arms (only for my own view): tactical gloves (aux .18, knuckle and cuff pads .135) and olive sleeves
+// (aux .04), built in each weapon's frame so they share its instance; +x is the screen's left. No rnd() here: it would
+// shift the world seed.
+const GLV = 0.18, PAD = 0.135, SLV = 0.04;
+const lp3 = (p, q, t) => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t, p[2] + (q[2] - p[2]) * t];
+// one finger from the knuckle (P[0]) through two joints to the tip (P[3]): joints a little thicker, the tip rounded
+function finger(m, P, r) {
+  const L = (i, t) => lp3(P[i], P[i + 1], t);
+  const pts = [P[0], L(0, 0.5), P[1], L(1, 0.5), P[2], L(2, 0.45), L(2, 0.78), L(2, 0.93), P[3]];
+  const R = [1.08, 0.95, 1.03, 0.93, 0.97, 0.9, 0.84, 0.68, 0.34];
+  m.tube(pts, (k) => r * R[k], 10, true);
+}
 // a gloved fist closed round a grip running from p0 (top) to p1 (bottom), half-width a, half-depth b; s 1 = right hand, -1 = left.
-// ys: finger heights; trig: index-finger tip on the trigger (or null to curl it too); thumb: thumb polyline
+// ys: heights of the three lower fingers; trig: index tip on the trigger (null: it curls too); thumb: 3 points base to tip
 function fist(m, p0, p1, a, b, s, ys, trig, thumb) {
   const at = (y) => { const t = (p0[1] - y) / (p0[1] - p1[1]); return [p0[0] + (p1[0] - p0[0]) * t, y, p0[2] + (p1[2] - p0[2]) * t]; };
-  const ring = (y, r, phs) => { const c = at(y); return phs.map((ph) => [c[0] + s * cos(ph * PI / 180) * (a + r), y, c[2] + sin(ph * PI / 180) * (b + r)]); };
+  const rp = (y, r, ph) => { const c = at(y); return [c[0] + s * cos(ph * PI / 180) * (a + r), y, c[2] + sin(ph * PI / 180) * (b + r)]; };
+  const yT = ys[0] + 0.024, yB = ys[ys.length - 1] - 0.014, ym = (yT + yB) / 2, cm = at(ym), hl = (yT - yB) / 2 + 0.008;
   part(m, GLV, () => {
-    const top = at(ys[0] + 0.022), bot = at(ys[ys.length - 1] - 0.016);
-    m.tube([[top[0] - s * 0.008, top[1], top[2] - 0.014], [bot[0] - s * 0.008, bot[1], bot[2] - 0.014]], 0.031, 10, true); // palm and back of the hand
-    for (let i = 0; i < ys.length; i++) {
-      const r = 0.0098 - i * 0.0007;
-      m.tube(ring(ys[i], r, [205, 160, 115, 72, 30, 5]), (k) => r * (k === 5 ? 0.82 : 1), 7, true);       // fingers wrapped round the front
-      const kn = ring(ys[i], 0.012, [200])[0]; m.tube([[kn[0] + s * 0.004, kn[1], kn[2]], kn], 0.0118, 7, true); // knuckle pad
-    }
-    const k0 = ring(ys[0] + 0.024, 0.008, [195])[0];
-    if (trig) m.tube([k0, [k0[0] + s * 0.004, k0[1], (k0[2] + trig[2]) / 2], trig], (k) => 0.0092 - k * 0.0006, 7, true); // index finger on the trigger
-    else m.tube(ring(ys[0] + 0.024, 0.0095, [205, 160, 115, 72, 30]), 0.0095, 7, true);
-    m.tube(thumb, (k) => 0.0115 - k * 0.0008, 7, true);                                             // thumb
+    m.blob([cm[0] - s * (a + 0.013), ym, cm[2] - 0.004], [0.015, 0, 0], [0, hl, 0], [0, 0, b + 0.012], 0.6);            // back of the hand
+    m.blob([cm[0] - s * 0.004, ym - 0.006, cm[2] - b - 0.009], [a + 0.014, 0, 0], [0, hl * 0.9, 0], [0, 0, 0.013], 0.65); // heel of the palm on the back strap
+    const fl = [0.0102, 0.0098, 0.0088];
+    for (let i = 0; i < ys.length; i++) finger(m, [rp(ys[i], fl[i], 172), rp(ys[i] - 0.002, fl[i], 118), rp(ys[i] - 0.003, fl[i], 58), rp(ys[i] - 0.003, fl[i] * 0.9, 16)], fl[i]);
+    if (trig) { const k0 = rp(yT - 0.002, 0.0105, 168); finger(m, [k0, [k0[0] - s * 0.005, (k0[1] + trig[1]) / 2 + 0.002, lp3(k0, trig, 0.42)[2]], [trig[0] - s * 0.009, trig[1] + 0.002, trig[2] - 0.012], trig], 0.0096); } // index on the trigger
+    else finger(m, [rp(yT - 0.002, 0.0104, 172), rp(yT - 0.004, 0.0104, 118), rp(yT - 0.005, 0.0104, 58), rp(yT - 0.005, 0.0094, 16)], 0.0104);
+    m.blob(lp3(thumb[0], [cm[0], ym, cm[2]], 0.35), [0.014, 0, 0], [0, 0.022, 0], [0, 0, 0.02], 0.8);                      // thumb muscle
+    finger(m, [lp3(thumb[0], [cm[0], ym, cm[2]], 0.2), ...thumb], 0.0118);                                                  // thumb
+  });
+  part(m, PAD, () => {
+    m.blob(rp(ym + 0.004, 0.02, 176), [0.0065, 0, 0], [0, hl * 0.95, 0], [0, 0, 0.013], 0.45);                          // armoured knuckle pad
+    for (let i = 0; i < ys.length; i++) m.blob(rp(ys[i] - 0.002, 0.0186, 118), [0.006, 0, 0], [0, 0.007, 0], [0, 0, 0.006], 0.7, 10, 6); // finger joint pads
   });
 }
-// forearm from the wrist through the elbow to off screen: a glove cuff, then the sleeve with a rolled band
-function forearm(m, wr, el, sh) {
-  const lp = (p, q, t) => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t, p[2] + (q[2] - p[2]) * t];
-  part(m, GLV, () => m.tube([lp(wr, el, -0.12), lp(wr, el, 0.16)], (k) => [0.03, 0.035][k], 10, true));
+// forearm from the hand through the wrist and elbow to off screen: glove cuff with a strap, then a creased sleeve with a rolled band
+function forearm(m, wr, el, sh, hand) {
+  part(m, GLV, () => m.tube([lp3(hand, wr, 0.35), lp3(wr, el, -0.05), lp3(wr, el, 0.17)], (k) => [0.026, 0.031, 0.035][k], 14, true));
+  part(m, PAD, () => m.tube([lp3(wr, el, 0.03), lp3(wr, el, 0.11)], 0.0365, 14, false));                                   // cuff strap
   part(m, SLV, () => {
-    m.tube([lp(wr, el, 0.12), lp(wr, el, 0.2), el, sh], (k) => [0.034, 0.041, 0.05, 0.058][k], 12, false);
-    m.tube([lp(wr, el, 0.14), lp(wr, el, 0.22)], 0.043, 12, false);                                // rolled cuff band
+    const pts = [], n = 12;
+    for (let k = 0; k <= n; k++) { const t = k / n; pts.push(t < 0.5 ? lp3(lp3(wr, el, 0.15), el, t * 2) : lp3(el, sh, (t - 0.5) * 2)); }
+    m.tube(pts, (k) => (0.036 + 0.022 * k / n) * (1 + 0.06 * sin(k * 2.7) + 0.035 * sin(k * 5.3 + 1)), 16, false);    // sleeve with creases
+    m.tube([lp3(wr, el, 0.15), lp3(wr, el, 0.2), lp3(wr, el, 0.27)], (k) => [0.04, 0.046, 0.044][k], 16, false);     // rolled cuff band
   });
 }
 function meshArms(w) {
   const m = new Mesh();
   if (w === 0) { // rifle: right hand on the pistol grip, left hand under the handguard
-    fist(m, [0, 0.02, -0.042], [0, -0.108, -0.084], 0.015, 0.025, 1, [-0.036, -0.058, -0.08], [-0.007, -0.014, 0.017], [[0.012, -0.022, -0.085], [0.022, -0.002, -0.066], [0.025, 0.014, -0.04]]);
-    forearm(m, [-0.012, -0.062, -0.135], [-0.05, -0.23, -0.43], [-0.07, -0.32, -0.8]);
+    fist(m, [0, 0.02, -0.042], [0, -0.108, -0.084], 0.015, 0.025, 1, [-0.038, -0.06, -0.081], [-0.007, -0.014, 0.017], [[0.016, -0.018, -0.084], [0.023, 0.0, -0.064], [0.025, 0.014, -0.04]]);
+    forearm(m, [-0.012, -0.068, -0.14], [-0.05, -0.23, -0.43], [-0.07, -0.32, -0.8], [-0.015, -0.045, -0.075]);
+    // support hand round the handguard (axis y .075, radius .034): palm below, fingers up the right side, thumb on the left
+    const pol = (th, R, z) => [-R * sin(th * PI / 180), 0.075 - R * cos(th * PI / 180), z];
     part(m, GLV, () => {
-      m.sweep([[0.006, 0.03, 0.245], [0.0, 0.029, 0.345]], 0.062, 0.03);                             // palm under the handguard
-      for (let i = 0; i < 4; i++) { const z = 0.262 + i * 0.024, r = 0.0105 - i * 0.0006; m.tube([[-0.02, 0.03, z], [-0.039, 0.05, z], [-0.045, 0.078, z], [-0.036, 0.101, z + 0.004]], (k) => r * (k === 3 ? 0.8 : 1), 7, true); } // fingers up the right side
-      m.tube([[0.028, 0.034, 0.25], [0.043, 0.062, 0.285], [0.04, 0.086, 0.325]], (k) => 0.012 - k * 0.001, 7, true); // thumb along the left side
-      m.tube([[0.015, 0.024, 0.24], [0.04, 0.0, 0.18]], (k) => [0.03, 0.028][k], 10, true);           // heel of the hand down to the wrist
+      m.blob([0.006, 0.025, 0.3], [0.028, 0, 0], [0, 0.014, 0], [0, 0, 0.048], 0.6);                                       // palm under the handguard
+      const fr = [0.0104, 0.0102, 0.0096, 0.0086];
+      for (let i = 0; i < 4; i++) { const z = 0.268 + i * 0.022 - (i === 3 ? 0.002 : 0); finger(m, [pol(28, 0.046, z), pol(78, 0.046, z + 0.003), pol(122, 0.045, z + 0.005), pol(152, 0.043, z + 0.006)], fr[i]); }
+      m.blob([0.032, 0.04, 0.27], [0.013, 0, 0], [0, 0.02, 0], [0, 0, 0.024], 0.8);                                         // thumb muscle
+      finger(m, [[0.03, 0.036, 0.266], [0.044, 0.058, 0.29], [0.045, 0.08, 0.316], [0.04, 0.094, 0.338]], 0.0118);         // thumb along the left side
+      m.blob([0.03, 0.012, 0.235], [0.024, 0, 0], [0, 0.02, 0], [0, 0, 0.034], 0.7);                                        // heel of the hand
     });
-    forearm(m, [0.045, -0.004, 0.18], [0.2, -0.17, -0.06], [0.4, -0.18, -0.55]);
-  } else if (w === 1) { // pistol: right hand on the grip, left hand cupping it from the left
-    fist(m, [0, 0.025, -0.032], [0, -0.1, -0.068], 0.0145, 0.026, 1, [-0.03, -0.053, -0.076], [-0.006, -0.01, 0.02], [[0.013, -0.018, -0.07], [0.022, 0.004, -0.04], [0.024, 0.016, -0.008]]);
-    forearm(m, [-0.012, -0.06, -0.125], [-0.045, -0.22, -0.38], [-0.07, -0.32, -0.75]);
+    part(m, PAD, () => { for (let i = 0; i < 4; i++) m.blob(pol(78, 0.056, 0.271 + i * 0.022), [0.006, 0, 0], [0, 0.006, 0], [0, 0, 0.007], 0.7, 10, 6); });
+    forearm(m, [0.048, -0.01, 0.18], [0.2, -0.17, -0.06], [0.4, -0.18, -0.55], [0.03, 0.012, 0.235]);
+  } else if (w === 1) { // pistol: right hand on the grip, left hand cupping it from the left and over the right fingers
+    fist(m, [0, 0.025, -0.032], [0, -0.1, -0.068], 0.0145, 0.026, 1, [-0.032, -0.055, -0.077], [-0.006, -0.01, 0.02], [[0.016, -0.016, -0.07], [0.023, 0.004, -0.042], [0.025, 0.016, -0.01]]);
+    forearm(m, [-0.012, -0.066, -0.13], [-0.045, -0.22, -0.38], [-0.07, -0.32, -0.75], [-0.014, -0.045, -0.07]);
+    const at = (y) => -0.032 - (0.025 - y) / 0.125 * 0.036, rq = (y, ph, r) => [cos(ph * PI / 180) * (0.0145 + r), y, at(y) + sin(ph * PI / 180) * (0.026 + r)];
     part(m, GLV, () => {
-      m.tube([[0.04, -0.03, -0.052], [0.042, -0.092, -0.072]], 0.03, 10, true);                     // support palm on the left
-      for (let i = 0; i < 3; i++) { const y = -0.044 - i * 0.022, zc = -0.032 + (0.025 - y) / 0.125 * -0.036 + 0.026, r = 0.0098 - i * 0.0006; m.tube([[0.046, y, zc - 0.03], [0.036, y, zc + 0.016], [0.004, y, zc + 0.026], [-0.024, y, zc + 0.012]], (k) => r * (k === 3 ? 0.8 : 1), 7, true); } // fingers over the front
-      m.tube([[0.04, -0.008, -0.06], [0.036, 0.008, -0.02], [0.032, 0.014, 0.014]], (k) => 0.0115 - k * 0.0008, 7, true); // support thumb forward
+      m.blob([0.045, -0.062, -0.058], [0.015, 0, 0], [0, 0.04, 0], [0, 0, 0.036], 0.6);                                     // support palm on the left
+      const fr = [0.0102, 0.0098, 0.009];
+      for (let i = 0; i < 3; i++) { const y = -0.046 - i * 0.021; finger(m, [rq(y, -8, 0.032), rq(y, 42, 0.032), rq(y, 98, 0.031), rq(y, 150, 0.029)], fr[i]); } // fingers over the front
+      m.blob([0.038, -0.03, -0.068], [0.012, 0, 0], [0, 0.02, 0], [0, 0, 0.02], 0.8);                                       // thumb muscle
+      finger(m, [[0.036, -0.026, -0.064], [0.036, -0.008, -0.036], [0.033, 0.004, -0.008], [0.03, 0.01, 0.018]], 0.0118);    // support thumb along the frame
     });
-    forearm(m, [0.058, -0.085, -0.1], [0.2, -0.22, -0.34], [0.34, -0.3, -0.75]);
+    forearm(m, [0.062, -0.09, -0.105], [0.2, -0.22, -0.34], [0.34, -0.3, -0.75], [0.046, -0.07, -0.06]);
   } else { // launcher: right hand on the rear grip (index on the trigger), left hand on the front grip
-    fist(m, [0, 0.04, -0.21], [0, -0.09, -0.24], 0.015, 0.025, 1, [-0.04, -0.062, -0.084], [-0.004, -0.016, -0.18], [[0.012, -0.03, -0.25], [0.022, -0.004, -0.235], [0.026, 0.026, -0.205]]);
-    forearm(m, [-0.012, -0.1, -0.31], [-0.02, -0.3, -0.56], [-0.04, -0.4, -0.9]);
-    fist(m, [0, 0.04, 0.06], [0, -0.07, 0.035], 0.015, 0.0225, -1, [-0.018, -0.04, -0.062], null, [[-0.012, -0.012, 0.03], [-0.022, 0.012, 0.044], [-0.026, 0.034, 0.066]]);
-    forearm(m, [0.016, -0.07, -0.04], [0.22, -0.3, -0.28], [0.42, -0.36, -0.7]);
+    fist(m, [0, 0.04, -0.21], [0, -0.09, -0.24], 0.015, 0.025, 1, [-0.042, -0.064, -0.085], [-0.004, -0.016, -0.18], [[0.016, -0.026, -0.25], [0.023, -0.004, -0.235], [0.026, 0.024, -0.208]]);
+    forearm(m, [-0.012, -0.11, -0.31], [-0.02, -0.3, -0.56], [-0.04, -0.4, -0.9], [-0.015, -0.07, -0.26]);
+    fist(m, [0, 0.04, 0.06], [0, -0.07, 0.035], 0.015, 0.0225, -1, [-0.02, -0.042, -0.063], null, [[-0.016, -0.004, 0.028], [-0.023, 0.014, 0.044], [-0.026, 0.032, 0.062]]);
+    forearm(m, [0.018, -0.08, -0.04], [0.22, -0.3, -0.28], [0.42, -0.36, -0.7], [0.014, -0.03, 0.03]);
   }
   return m;
 }
