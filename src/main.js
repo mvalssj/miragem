@@ -763,6 +763,7 @@ const ui = (m) => {
   if (dead) return;
   menu = m; body.className = m ? 'm' : document.pointerLockElement ? 'g p' : 'g';
   // focus the dive button so Enter works (delayed: it can't take focus while still hidden)
+  if (m) $('g').className = '';
   if (m) { release(); setTimeout(() => menu && document.activeElement !== $('nm') && bDive.focus(), 100); } else document.activeElement.blur();
 };
 const go = () => {
@@ -773,6 +774,12 @@ const go = () => {
   if (!mob) capture();
 };
 bDive.onclick = go; $('o').onclick = () => ui(true);
+// start screen: three words; Opções and Créditos swap the list for their panel, Voltar or Esc brings it back
+const gEl = $('g'), opEl = $('op'), otB = $('ot').querySelectorAll('button');
+const menuSub = (c) => { gEl.className = c; setTimeout(() => (c === 'o' ? otB[0] : c === 'c' ? $('cv') : bDive).focus(), 30); };
+$('mo').onclick = () => menuSub('o'); $('cr').onclick = () => menuSub('c'); $('ov').onclick = $('cv').onclick = () => menuSub('');
+otB.forEach((b) => { b.onclick = () => { opEl.className = 't' + b.dataset.t; otB.forEach((x) => { x.className = x === b ? 'on' : ''; }); }; });
+addEventListener('keydown', (e) => { if (menu && gEl.className && e.code === 'Escape' && e.target.tagName !== 'SELECT') { e.preventDefault(); menuSub(''); } });
 // detail buttons: the current level is lit, the others reload the page with theirs
 $('mp').querySelectorAll('button').forEach((b, i) => { if (i === MAP) b.className = 'on'; else b.onclick = () => setMap(i); });
 $('q').querySelectorAll('button').forEach((b, i) => { if (i === 2 - LV) b.className = 'on'; else b.onclick = () => { keep('miragem', 2 - i); location.reload(); }; });

@@ -78,11 +78,31 @@ h1 { margin: 0; font-size: 1em; line-height: 0; }
 }
 #nm::placeholder { color: var(--dim); }
 #nm:focus { border-color: var(--a); }
-/* the main action, big */
-#d { font-size: 1.7em; font-weight: 700; letter-spacing: .12em; margin-bottom: .5em; }
-#d { position: relative; }
-#d::before { content: ''; position: absolute; left: -.9em; top: .62em; width: .4em; height: .4em; background: var(--a); box-shadow: 0 0 .7em var(--a); transform: rotate(45deg) scale(0); transition: transform .2s; }
-#d:hover::before, #d:focus-visible::before { transform: rotate(45deg) scale(1); }
+/* ---------------------------------------------------------------- start screen: three words; the details live in Opções */
+#mn { display: grid; justify-items: start; gap: .1em; }
+#mn button { position: relative; font-size: 1.55em; font-weight: 600; letter-spacing: .16em; padding: .18em 0; color: #efe4cfd0; }
+#mn button:hover, #mn button:focus-visible { color: var(--a); }
+#mn button::before { content: ''; position: absolute; left: -.9em; top: .62em; width: .36em; height: .36em; background: var(--a); box-shadow: 0 0 .7em var(--a); transform: rotate(45deg) scale(0); transition: transform .2s; }
+#mn button:hover::before, #mn button:focus-visible::before { transform: rotate(45deg) scale(1); }
+#mn button:focus-visible { outline: none; }
+#op, #cd { display: none; }
+#g.o #mn, #g.c #mn { display: none; }
+#g.o #op, #g.c #cd { display: grid; justify-items: start; gap: .2em; animation: mfi .25s; }
+@keyframes mfi { from { opacity: 0; transform: translateX(-.6em); } }
+#ot { display: flex; gap: 1.6em; margin-bottom: .7em; padding-bottom: .35em; border-bottom: 1px solid var(--edge); min-width: 24em; }
+#ot button { font-size: 1.05em; color: #efe4cf90; }
+#ot .on { color: var(--a); box-shadow: inset 0 -2px var(--a); }
+#ot button:focus-visible { outline: none; color: var(--a); text-shadow: 0 0 .8em var(--ad); }
+.pn { display: none; }
+#op.t0 [data-p="0"], #op.t1 [data-p="1"], #op.t2 [data-p="2"] { display: grid; justify-items: start; gap: .1em; }
+#nr { display: flex; align-items: baseline; gap: 1.1em; padding: .25em 0; font-size: .92em; }
+#nr span { width: 6.5em; flex: none; color: var(--dim); font-size: .85em; letter-spacing: .2em; text-transform: uppercase; }
+#nr #nm { width: 13em; margin: 0; }
+.nt { max-width: 30em; padding: .4em 0 0 7.4em; font-size: .8em; color: var(--dim); }
+#ov, #cv { margin-top: 1em; color: var(--dim); }
+#ov:focus-visible, #cv:focus-visible { outline: none; color: var(--a); text-shadow: 0 0 .8em var(--ad); }
+#cd p { max-width: 30em; font-size: .85em; color: var(--dim); line-height: 1.6; }
+#cd a { display: inline; padding: 0; text-transform: none; letter-spacing: .04em; color: var(--tx); }
 /* option rows: a dim label, then the choices as words; the current one amber and underlined */
 #md, #rl, #cs, #mp, #q { display: flex; align-items: baseline; gap: 1.1em; padding: .25em 0; font-size: .92em; }
 #md span, #rl span, #cs span, #mp span, #q span { width: 6.5em; flex: none; color: var(--dim); font-size: .85em; letter-spacing: .2em; text-transform: uppercase; }
@@ -96,20 +116,16 @@ h1 { margin: 0; font-size: 1em; line-height: 0; }
 .camp #mp { display: none; }
 .camp #rd { display: block; }
 /* controls: folded away under a menu entry, opened as a panel on the right */
-#kd { margin-top: .6em; }
-#kd summary { list-style: none; cursor: pointer; padding: .35em 0; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; }
-#kd summary::-webkit-details-marker { display: none; }
-#kd summary:hover, #kd[open] summary { color: var(--a); }
 #k {
-  position: fixed; right: 5vw; top: 50%; transform: translateY(-50%); display: flex; gap: 2em; padding: 1.4em 1.8em;
+  display: grid; grid-template-columns: auto auto; width: max-content; gap: 1.2em 2.2em; padding: 1.2em 1.6em;
   background: var(--glass2); box-shadow: inset 0 0 0 1px var(--edge); border-radius: 4px; font-size: .85em;
 }
 #k p { display: grid; grid-template-columns: auto auto; align-content: start; align-items: center; gap: .5em .9em; }
-#k p + p { padding-left: 2em; border-left: 1px solid var(--edge); }
+#k p:nth-child(even) { padding-left: 2.2em; border-left: 1px solid var(--edge); }
 #k i { display: flex; justify-self: end; gap: .25em; font-style: normal; }
 #k b { min-width: 1.2em; padding: .12em .45em; border: 1px solid #ffb43c80; border-radius: 3px; color: var(--a); text-align: center; font-weight: 600; }
 #h { display: none; font-size: .8em; color: var(--dim); letter-spacing: .1em; }
-@media (pointer: coarse), (max-height: 30em) { #kd { display: none; } }
+@media (pointer: coarse) { #k { display: none; } }
 @media (pointer: coarse) { #h { display: block; } }
 #f { position: absolute; left: 7vw; bottom: 3vh; font-size: .72em; }
 #f a { color: var(--dim); letter-spacing: .12em; }
@@ -290,7 +306,9 @@ h1 { margin: 0; font-size: 1em; line-height: 0; }
   #hd { margin-bottom: .8em; }
   #em { width: 3em; height: 3em; }
   #lt { width: 11em; }
-  #d { font-size: 1.4em; margin-bottom: .2em; }
+  #mn button { font-size: 1.3em; padding: .3em 0; }
+  #ot { min-width: 0; }
+  .nt { padding-left: 0; }
   #md, #rl, #cs, #mp, #q { padding: .1em 0; }
   #md button, #rl button, #mp button, #q button { padding: .45em 0; }
   #f { bottom: .6em; left: auto; right: 1em; font-size: .6em; }
@@ -335,15 +353,27 @@ h1 { margin: 0; font-size: 1em; line-height: 0; }
     <div id=st>
     <div id=l><div id=p><i id=b></i></div><p id=s>Atravessando o deserto…</p><p id=w hidden>Use o Google Chrome para a melhor experiência</p></div>
     <div id=g>
-      <input id=nm maxlength=16 placeholder="Seu nome" autocomplete=off spellcheck=false>
-      <button id=d>Novo jogo</button>
+      <nav id=mn>
+        <button id=d>Novo jogo</button>
+        <button id=mo>Opções</button>
+        <button id=cr>Créditos</button>
+      </nav>
+      <div id=op class=t0>
+        <p id=ot><button data-t=0 class=on>Jogo</button><button data-t=1>Gráficos</button><button data-t=2>Controles</button></p>
+        <div class=pn data-p=0>
+          <p id=nr><span>Nome</span><input id=nm maxlength=16 placeholder="Seu nome" autocomplete=off spellcheck=false></p>
       <p id=md><span>Modo</span><button>Arena · PvP</button><button>Campanha · Coop</button></p>
       <p id=rl class=cp><span>Papel</span><button>Técnico</button><button>Sentinela</button><button>Intérprete</button><button>Batedor</button></p>
       <p id=rd></p>
       <p id=cs class=cp><span>Capítulo</span><select id=cn></select></p>
       <p id=mp><span>Mapa</span><button>Deserto</button><button>Praia · Dia D</button><button>Abismo</button></p>
+        </div>
+        <div class=pn data-p=1>
       <p id=q><span>Detalhe</span><button>Baixo</button><button>Médio</button><button>Alto</button></p>
-      <details id=kd><summary>Controles</summary><div id=k>
+          <p class=nt>Baixo: celulares e notebooks simples · Médio: equilíbrio · Alto: sombras e detalhes completos. A página recarrega ao trocar.</p>
+        </div>
+        <div class=pn data-p=2>
+          <div id=k>
         <p>
           <i><b>W</b><b>A</b><b>S</b><b>D</b></i>Andar
           <i><b>Espaço</b></i>Pular
@@ -376,8 +406,16 @@ h1 { margin: 0; font-size: 1em; line-height: 0; }
           <i><b>Direcional</b></i>Usar (cima) · descer (baixo) · votar (lados)
           <i><b>Start</b> <b>Back</b></i>Menu · placar
         </p>
-      </div></details>
-      <p id=h>Polegar esquerdo: andar (empurre até a borda para correr) · direito: mirar · botões: atirar, mira (zoom e câmera lenta), pular, granada, esquiva</p>
+      </div>
+          <p id=h>Polegar esquerdo: andar (empurre até a borda para correr) · direito: mirar · botões: atirar, mira (zoom e câmera lenta), pular, granada, esquiva</p>
+        </div>
+        <button id=ov>‹ Voltar</button>
+      </div>
+      <div id=cd>
+        <p>Miragem · baseado em <a href=https://github.com/Noniv/abyssal-garden target=_blank>abyssal-garden</a></p>
+        <p>Mapas: © colaboradores do OpenStreetMap (ODbL) · relevo SRTM (NASA/USGS) · Microsoft Building Footprints · cobertura do solo Esri · texturas Poly Haven (CC0)</p>
+        <button id=cv>‹ Voltar</button>
+      </div>
     </div>
     </div>
   </div>
