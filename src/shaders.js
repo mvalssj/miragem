@@ -244,7 +244,7 @@ const WK = array<vec3f, 10>(vec3f(1., 2., 1.), vec3f(-2., 1., .9), vec3f(3., 1.,
 
 // ---------------------------------------------------------------- shared scene code
 const S_G = /*wgsl*/`
-struct G { vp: mat4x4f, sm: mat4x4f, cam: vec4f, right: vec4f, up: vec4f, fwd: vec4f, sun: vec4f, res: vec4f, mis: vec4f };
+struct G { vp: mat4x4f, sm: mat4x4f, cam: vec4f, right: vec4f, up: vec4f, fwd: vec4f, sun: vec4f, res: vec4f, mis: vec4f, dm: mat4x4f };
 // desert air: a warm dust haze that pools in the canyon floor, a low late-afternoon sun
 // (the beach: a grey sea haze under an overcast morning sky)
 const SIG = ${M3('vec3f(.0042, .0052, .0066)', 'vec3f(.0036, .0038, .0041)', 'vec3f(.0100, .0064, .0049)')};
@@ -289,6 +289,7 @@ const S_B = S_G + /*wgsl*/`
 @group(0) @binding(6) var tD: texture_2d<f32>;
 @group(0) @binding(7) var tV: texture_3d<f32>;
 @group(0) @binding(8) var tM: texture_2d<f32>;
+@group(0) @binding(9) var tShD: texture_depth_2d;
 fn shUV(p: vec3f) -> vec3f { let s = g.sm * vec4f(p, 1.); return vec3f(s.x * .5 + .5, .5 - s.y * .5, s.z - .0007); }
 fn shadow1(p: vec3f) -> f32 { let s = shUV(p); return textureSampleCompareLevel(tSh, sS, s.xy, s.z); }
 fn shadow4(p: vec3f) -> f32 {
@@ -301,6 +302,14 @@ fn shadow9(p: vec3f) -> f32 {
   let s = shUV(p); let e = 2.1 / ${SHADOW}.; var a = 0.;
   for (var x = -1; x <= 1; x++) { for (var y = -1; y <= 1; y++) { a += textureSampleCompareLevel(tSh, sS, s.xy + vec2f(f32(x), f32(y)) * e, s.z); } }
   return a / 9.;
+}
+// moving things (players, weapons, villains, ECO): 4 taps in the camera-following map, faded out at its rim
+fn shadowD(p: vec3f) -> f32 {
+  if (LOW) { return 1.; }
+  let s = g.dm * vec4f(p, 1.); let u = vec2f(s.x * .5 + .5, .5 - s.y * .5); let z = min(s.z - .0005, 1.); let e = 1.4 / ${DSH}.;
+  let a = (textureSampleCompareLevel(tShD, sS, u + vec2f(-e, -e), z) + textureSampleCompareLevel(tShD, sS, u + vec2f(e, -e), z)
+         + textureSampleCompareLevel(tShD, sS, u + vec2f(-e, e), z) + textureSampleCompareLevel(tShD, sS, u + vec2f(e, e), z)) * .25;
+  return mix(a, 1., ss(.85, .98, max(abs(s.x), abs(s.y))));
 }
 // drifting cloud shadows (the detail texture's mottling, projected along the sun)
 fn cld(p: vec3f) -> f32 {
@@ -555,6 +564,11 @@ ${ABYSS ? `    alb = mix(vec3f(.62, .28, .12), vec3f(.42, .16, .48), fract(hue *
     let stk = textureSampleLevel(tD, sR, vec2f(lp.x * 1.4 + lp.z * 1.1, lp.y * .16), 1.).b;
     let grime = (ss(.15, -.75, lp.y) * .55 + ss(.45, .75, stk) * ss(.05, -.55, lp.y) * .45 + (1. - hl - gl) * .25) * ec;
     let dust = ss(.35, .9, on.y) * ss(.35, .7, B.h * .6 + C.h * .4) * .6 * ec;
+    // a faded unit stripe over the crown, panel seams cut into the shell
+    let stp = ss(.1, .08, abs(lp.x)) * ss(.5, .6, lp.y) * ss(.25, .55, C.h * .6 + B.h * .4 + .2) * hl * ec;
+    alb = mix(alb, vec3f(.52, .27, .07) * (.8 + .3 * F.h), stp * .85);
+    let pan = max(ss(.016, .006, abs(abs(lp.y) - .5)), ss(.016, .006, abs(abs(lp.x) - .42)) * step(.2, lp.y) * step(lp.z, .45)) * hl * ec;
+    alb *= 1. - pan * .75;
     alb = mix(alb, vec3f(.36, .36, .38) * (.75 + .5 * F.h), chip);
     alb = mix(alb, vec3f(.5, .5, .5), scr * .5 * (1. - chip));
     alb *= 1. - grime * .6;
@@ -562,7 +576,7 @@ ${ABYSS ? `    alb = mix(vec3f(.62, .28, .12), vec3f(.42, .16, .48), fract(hue *
     let gc = select(select(select(vec3f(1., .3, .07), vec3f(.75, .25, 1.), sd > .25), vec3f(.3, 1., .6), sd > .5), vec3f(.35, .9, 1.), sd > .9);
     let flk = 1. - ec * .55 * step(.93, fract(sin(floor(g.cam.w * 14.) * 91.7) * 437.6));   // ECO's worn light stutters now and then
     alb = mix(alb, vec3f(.02), gl); emi = gc * gl * 4. * (.75 + .25 * sin(g.cam.w * 4. + i.wp.y * 3.)) * flk;
-    gloss = (.55 * hl + .25 * eg + .7 * mk + .12 * cl) * (1. - grime * .6 - dust * .8) + chip * .35 + scr * .2; bump = .35 * hl + .2 * mk + .8 * cl; vao = 1.;
+    gloss = (.55 * hl + .25 * eg + .7 * mk + .12 * cl) * (1. - grime * .6 - dust * .8 - pan * .5) + chip * .35 + scr * .2; bump = .35 * hl + .2 * mk + .8 * cl; vao = 1.;
   } else if (mat == 12) {
     // the sea: grey-green water, reflecting the overcast sky, foam rolling in toward the shore
     let s1 = textureSampleLevel(tW, sR, i.wp.xz * .045 + g.cam.w * vec2f(.004, .002), 0.).ba;
@@ -593,9 +607,11 @@ ${ABYSS ? `    alb = mix(vec3f(.62, .28, .12), vec3f(.42, .16, .48), fract(hue *
   let N = normalize(qrot(i.q, normalize(on + (A.n * .85 + B.n * .65 + C.n * .45 * ss(60., 12., dist) + F.n * .5 * fk) * bump + vec3f(.8, sgro, .35) * vec3f(rip, 1., rip))));
   let L = g.sun.xyz; let V = normalize(g.cam.xyz - i.wp);
   let v1 = vol(i.wp + n0 * 1.5); let v2 = vol(i.wp + n0 * 4.5);
-  let ao = (sat((v1.r - .5) * 8.) * .55 + sat((v2.r - .5) * 2.7) * .45) * vao * ss(.12, .6, hgt);
+  // moving bodies get a sky-from-above falloff (darker undersides) and a faint rim, so they read as solid
+  let dyn = f32(mat == 7 || mat == 8 || mat == 14);
+  let ao = (sat((v1.r - .5) * 8.) * .55 + sat((v2.r - .5) * 2.7) * .45) * vao * ss(.12, .6, hgt) * mix(1., .42 + .58 * sat(N.y * .5 + .55), dyn);
   let z = zone(i.wp);
-  let E = sunE(i.wp.y, z) * shadow9(i.wp + n0 * .35) * cld(i.wp);
+  let E = sunE(i.wp.y, z) * shadow9(i.wp + n0 * .35) * cld(i.wp) * mix(1., shadowD(i.wp + n0 * .06), ss(.8, 1.4, dist));
   let ndl = sat(dot(N, L));
   let am = (amb(i.wp, N, v1.g, z) + side(i.wp, N, sat((v2.r - .5) * 2.7), z)) * ao;
   let dl = E * ndl;
@@ -605,6 +621,7 @@ ${ABYSS ? `    alb = mix(vec3f(.62, .28, .12), vec3f(.42, .16, .48), fract(hue *
   // sand glitter: tiny quartz grains catching the sun
   c += E * sand * step(.985, hs(dot(floor(i.wp * 14.), vec3f(1., 57., 113.)))) * pow(sat(dot(N, H)), 4.) * 2.5 * ss(14., 3., dist);
   c += (amb(i.wp, reflect(-V, N), v1.g, z) + side(i.wp, reflect(-V, N), sat((v2.r - .5) * 2.7), z)) * ao * (.06 + gloss) * .5 * pow(1. - sat(dot(N, V)), 2.5);
+  c += dyn * pow(1. - sat(dot(N, V)), 3.) * (am * .5 + E * .1 * sat(.4 - dot(V, L))) * (alb * .7 + .05);
   return fin(fog(c, i.wp, z));
 }
 `;

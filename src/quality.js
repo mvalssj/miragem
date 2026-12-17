@@ -11,7 +11,7 @@ let SV = [], LV, bad;
 try { SV = (localStorage.miragem || '').split(','); bad = localStorage.miragemLoad; } catch {}
 LV = SV[0] ? +SV[0] : mob ? (mem > 7 ? 1 : 2) : mem <= 4 ? 2 : 0;
 if (bad && LV < 2) { SV = [++LV]; keep('miragem', LV); }
-const THIN = 1 << LV, SHADOW = LV ? 2048 : 4096, AA = LV > 1 ? 1 : 4, WATER = LV > 1 ? 256 : 512, RAYN = LV > 1 ? 12 : 34;
+const THIN = 1 << LV, SHADOW = LV ? 2048 : 4096, DSH = LV > 1 ? 1 : LV ? 1024 : 2048, AA = LV > 1 ? 1 : 4, WATER = LV > 1 ? 256 : 512, RAYN = LV > 1 ? 12 : 34;
 
 // map: 0 desert, 1 D-Day beach, 2 the abyss (the canyons under the sea). MODE: 0 arena (versus), 1 campaign (co-op).
 // Served by server.mjs, the server decides (/mapa) so every player gets the same; opened as a file, ?mapa=praia|abismo

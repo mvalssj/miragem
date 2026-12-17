@@ -5,7 +5,7 @@
 <title>Miragem</title>
 <meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name=theme-color content=#0b0a09>
-<link rel=icon type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230b0a09'/%3E%3Cg fill='%23ffb43c' stroke='%23ffb43c'%3E%3Ccircle cx='32' cy='32' r='27' fill='none' stroke-width='4'/%3E%3C/g%3E%3Cg fill='%23ffb43c'%3E%3Cpath d='M14 40a18 18 0 0 1 36 0z'/%3E%3Crect x='10' y='43' width='44' height='3.5'/%3E%3Crect x='17' y='49' width='30' height='3' opacity='.7'/%3E%3Cpath d='M30.5 9h3v10h-3zM13 19.6l2.1-2.1 6.6 6.6-2.1 2.1zM51 19.6l-2.1-2.1-6.6 6.6 2.1 2.1z'/%3E%3C/g%3E%3C/svg%3E">
+<link rel=icon type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230b0a09'/%3E%3Cmask id='m'%3E%3Crect width='64' height='64' fill='%23fff'/%3E%3Crect y='25' width='64' height='1.8'/%3E%3Crect y='29.4' width='64' height='1.5'/%3E%3C/mask%3E%3Cg fill='%23ffb43c'%3E%3Cpath d='M32 4.5L59.5 32L32 59.5L4.5 32z' fill='none' stroke='%23ffb43c' stroke-width='3.4' stroke-linejoin='bevel'/%3E%3Cpath d='M18 34a14 14 0 0 1 28 0z' mask='url(%23m)'/%3E%3Crect x='11' y='35.4' width='42' height='2.8'/%3E%3Crect x='20' y='40' width='24' height='2.6' opacity='.6'/%3E%3Crect x='25' y='44.6' width='14' height='2.2' opacity='.4'/%3E%3C/g%3E%3C/svg%3E">
 <style>
 /* The class on <body> is the state of the page:
    l = loading, m = menu, g = in the scene (g p while the mouse is captured), l e = failed to start
@@ -57,8 +57,10 @@ svg { width: 1.3em; height: 1.3em; fill: currentColor; }
 #a { width: 30em; max-width: 100%; }
 #hd { display: flex; align-items: center; gap: 1.1em; margin-bottom: 2.6em; }
 #em { width: 4.6em; height: 4.6em; flex: none; color: var(--a); filter: drop-shadow(0 0 .7em #ffb43c55); }
-h1 { margin: 0; font: 700 4.2em/0.9 var(--f); font-stretch: 75%; letter-spacing: .08em; text-transform: uppercase; color: var(--tx); }
-#sbt { margin-top: .45em; color: var(--a); font-size: 1.05em; letter-spacing: .55em; text-transform: uppercase; }
+h1 { margin: 0; font-size: 1em; line-height: 0; }
+#lt { display: block; width: 19em; height: auto; filter: drop-shadow(0 0 .45em #ffb43c40); }
+.vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+#sbt { margin-top: -.2em; color: var(--a); font-size: 1.05em; letter-spacing: .55em; text-transform: uppercase; }
 #st { display: grid; }
 #st > * { grid-area: 1/1; transition: opacity .8s, visibility .8s; }
 /* loading: a thin bar and the step underneath */
@@ -287,7 +289,7 @@ h1 { margin: 0; font: 700 4.2em/0.9 var(--f); font-stretch: 75%; letter-spacing:
   #m { justify-content: flex-start; padding: max(1em, env(safe-area-inset-top)) max(1.6em, env(safe-area-inset-left)) 1em; overflow-y: auto; }
   #hd { margin-bottom: .8em; }
   #em { width: 3em; height: 3em; }
-  h1 { font-size: 2.8em; }
+  #lt { width: 11em; }
   #d { font-size: 1.4em; margin-bottom: .2em; }
   #md, #rl, #cs, #mp, #q { padding: .1em 0; }
   #md button, #rl button, #mp button, #q button { padding: .45em 0; }
@@ -329,7 +331,7 @@ h1 { margin: 0; font: 700 4.2em/0.9 var(--f); font-stretch: 75%; letter-spacing:
 </div>
 <div id=m>
   <div id=a>
-    <header id=hd><svg id=em viewBox="0 0 64 64" aria-hidden=true><circle cx=32 cy=32 r=29 fill=none stroke=currentColor stroke-width=3 /><path d="M14 40a18 18 0 0 1 36 0z"/><rect x=8 y=43 width=48 height=3 /><rect x=16 y=49 width=32 height=2.4 opacity=.7 /><rect x=24 y=54 width=16 height=2 opacity=.45 /><path d="M31 10h2v9h-2zM13.6 19.4l1.4-1.4 6.4 6.4-1.4 1.4zM49 18l1.4 1.4-6.4 6.4-1.4-1.4z"/></svg><div><h1>Miragem</h1><p id=sbt>Nova Aurora</p></div></header>
+    <header id=hd><svg id=em viewBox="0 0 64 64" aria-hidden=true><defs><mask id=sm maskUnits=userSpaceOnUse x=0 y=0 width=64 height=64><rect width=64 height=64 fill=#fff /><rect y=25 width=64 height=1.6 fill=#000 /><rect y=29.4 width=64 height=1.3 fill=#000 /></mask></defs><path d="M32 3.5L60.5 32L32 60.5L3.5 32z" fill=none stroke=currentColor stroke-width=2.6 stroke-linejoin=bevel /><path d="M32 9.5L54.5 32L32 54.5L9.5 32z" fill=none stroke=currentColor stroke-width=.8 opacity=.45 /><path d="M19 34a13 13 0 0 1 26 0z" mask=url(#sm) /><rect x=11 y=35.4 width=42 height=2.2 /><rect x=21 y=39.6 width=22 height=2.1 opacity=.6 /><rect x=24.5 y=43.4 width=15 height=1.8 opacity=.42 /><rect x=28 y=46.8 width=8 height=1.5 opacity=.28 /></svg><div><h1><span class=vh>Miragem</span><svg id=lt viewBox="-12 -12 544 190" aria-hidden=true><defs><linearGradient id=lg gradientUnits=userSpaceOnUse x1=0 y1=-8 x2=0 y2=108><stop offset=0 stop-color=#fff3d6 /><stop offset=.45 stop-color=#ffc45e /><stop offset=1 stop-color=#ff7f2a /></linearGradient><mask id=lm maskUnits=userSpaceOnUse x=-20 y=-20 width=560 height=140><rect x=-20 y=-20 width=560 height=140 fill=#fff /><rect x=-20 y=64 width=560 height=4 fill=#000 /><rect x=-20 y=78 width=560 height=3 fill=#000 /><rect x=-20 y=90 width=560 height=2 fill=#000 /></mask><linearGradient id=rg gradientUnits=userSpaceOnUse x1=0 y1=116 x2=0 y2=166><stop offset=0 stop-color=#fff stop-opacity=.6 /><stop offset=1 stop-color=#fff stop-opacity=0 /></linearGradient><mask id=rm maskUnits=userSpaceOnUse x=-12 y=110 width=544 height=70><rect x=-12 y=110 width=544 height=70 fill=url(#rg) /></mask><filter id=hz x=-4% y=-30% width=108% height=160%><feTurbulence type=fractalNoise baseFrequency=".012 .16" numOctaves=1 seed=3><animate attributeName=baseFrequency dur=7s values=".012 .16;.012 .22;.012 .16" repeatCount=indefinite /></feTurbulence><feDisplacementMap in=SourceGraphic scale=8 xChannelSelector=R yChannelSelector=G /></filter></defs><g id=lw fill=none stroke=url(#lg) stroke-width=16 stroke-linejoin=bevel stroke-linecap=square mask=url(#lm)><path d="M8 100V0L38 55L68 0V100M94 0V100M120 100V0H160L172 12V38L160 50H120M148 50L174 100M200 100L228 0H234L262 100M211 60H251M346 12L334 0H300L288 12V88L300 100H334L346 88V56H320M426 0H372V100H426M372 50H412M452 100V0L482 55L512 0V100"/></g><rect x=-4 y=113 width=528 height=1.5 fill=#ffb43c opacity=.55 /><g mask=url(#rm)><g filter=url(#hz)><use href=#lw transform="translate(0 163) scale(1 -.45)"/></g></g></svg></h1><p id=sbt>Nova Aurora</p></div></header>
     <div id=st>
     <div id=l><div id=p><i id=b></i></div><p id=s>Atravessando o deserto…</p><p id=w hidden>Use o Google Chrome para a melhor experiência</p></div>
     <div id=g>

@@ -393,6 +393,10 @@ function campPut(t) {
     o = put(DR0 + i, d ? d[2] : 0, d ? d[3] + 0.25 + sin(t * 3 + i) * 0.12 : 0, d ? d[4] : 0, d ? 0.26 + 0.04 * sin(t * 6 + i) : 0, 13, d && d[1] ? 0.1 : 0.33); DYN[o + 10] = 3;
   }
 }
+function campShadow(dr) {
+  for (let k = 0; k < 6; k++) if (VN[k]) dr(VILM[k], VN[k], VB + NEN * k);
+  dr(AVA, NEN, CB + NEN); dr(GUNM, NEN, CB + NEN * 4); dr(LAUN, NEN, CB + NEN * 5); dr(ECOB, MAXP + 1, ER0);
+}
 function campDraw(dr) {
   for (let k = 0; k < 6; k++) if (VN[k]) dr(VILM[k], VN[k], VB + NEN * k);
   dr(AVA, NEN, CB + NEN); dr(BALL, NEN, CB + NEN * 3); dr(GUNM, NEN, CB + NEN * 4); dr(LAUN, NEN, CB + NEN * 5);
