@@ -279,6 +279,9 @@ h1 { margin: 0; font: 700 4.2em/0.9 var(--f); font-stretch: 75%; letter-spacing:
 #tc.camp #tem, #tc.use #tus, #tc.aby #tde { display: grid !important; }
 #tc.aby #tda { display: none; }
 #tc button.cd { opacity: .4; }
+#tmi { right: calc(var(--u) * 15.5 + env(safe-area-inset-right)); bottom: calc(var(--u) * 13.8); border-color: #8fe6ff88 !important; }
+#sl { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(#0000 55%, #0a2a3a90); opacity: 0; transition: opacity .25s; }
+#sl.on { opacity: 1; }
 /* phones: a smaller, tidier HUD that keeps clear of the thumbs */
 @media (pointer: coarse) {
   #m { justify-content: flex-start; padding: max(1em, env(safe-area-inset-top)) max(1.6em, env(safe-area-inset-left)) 1em; overflow-y: auto; }
@@ -321,7 +324,7 @@ h1 { margin: 0; font: 700 4.2em/0.9 var(--f); font-stretch: 75%; letter-spacing:
 <canvas id=c></canvas>
 <div id=tc><div id=tcl><i id=tjb><i id=tjk></i></i></div><div id=tcr></div>
   <button id=tfi data-k=fire>Fogo</button><button id=tju data-k=jmp>Pulo</button><button id=tda data-k=dash>Esquiva</button>
-  <button id=tre data-k=rel>Recarr.</button><button id=twp data-k=wpn>Arma</button><button id=tgr data-k=nade>Granada</button>
+  <button id=tre data-k=rel>Recarr.</button><button id=twp data-k=wpn>Arma</button><button id=tgr data-k=nade>Granada</button><button id=tmi data-k=aim>Mira</button>
   <button id=tus data-k=use>Usar</button><button id=tem data-k=emp>EMP</button><button id=tde data-k=down>Descer</button>
 </div>
 <div id=m>
@@ -344,7 +347,8 @@ h1 { margin: 0; font: 700 4.2em/0.9 var(--f); font-stretch: 75%; letter-spacing:
           <i><b>Espaço</b></i>Pular
           <i><b>Shift</b></i>Correr
           <i><b>Clique</b></i>Atirar
-          <i><b>Botão direito</b> <b>G</b></i>Granada
+          <i><b>Botão direito</b></i>Mirar (zoom; câmera lenta na campanha, enquanto durar o Foco)
+          <i><b>G</b></i>Granada
           <i><b>1</b> <b>2</b> <b>3</b> <b>Roda</b></i>Rifle, pistola, míssil teleguiado
           <i><b>R</b></i>Recarregar
           <i><b>F</b></i>Esquiva (fica intocável por um instante)
@@ -362,8 +366,16 @@ h1 { margin: 0; font: 700 4.2em/0.9 var(--f); font-stretch: 75%; letter-spacing:
           <i><b>M</b></i>Som
           <i><b>H</b></i>Desempenho
         </p>
+        <p>
+          <i><b>Controle</b></i>Analógicos: andar e olhar · L3 correr
+          <i><b>LT</b> <b>RT</b></i>Mirar · atirar
+          <i><b>RB</b> <b>LB</b></i>Granada · EMP
+          <i><b>A</b> <b>B</b> <b>X</b> <b>Y</b></i>Pular · esquiva · recarregar · trocar arma
+          <i><b>Direcional</b></i>Usar (cima) · descer (baixo) · votar (lados)
+          <i><b>Start</b> <b>Back</b></i>Menu · placar
+        </p>
       </div></details>
-      <p id=h>Polegar esquerdo: andar (empurre até a borda para correr) · direito: mirar · botões: atirar, pular, granada, esquiva</p>
+      <p id=h>Polegar esquerdo: andar (empurre até a borda para correr) · direito: mirar · botões: atirar, mira (zoom e câmera lenta), pular, granada, esquiva</p>
     </div>
     </div>
   </div>
@@ -372,6 +384,7 @@ h1 { margin: 0; font: 700 4.2em/0.9 var(--f); font-stretch: 75%; letter-spacing:
   </p>
 </div>
 <div id=u>
+  <i id=sl></i>
   <div id=tg></div>
   <i id=x></i><b id=hm></b>
   <div id=hb class=pan><small>Vital</small><span id=hp>100</span><i></i></div>
