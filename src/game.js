@@ -18,7 +18,7 @@ const GUNM = meshes[30], AVA = meshes[31], FLASH = meshes[32], TRC = meshes[33],
 const A0 = 4, TR0 = A0 + MAXP * 5, P0 = TR0 + NTR, E0 = P0 + NPJ * 3, SEA = E0 + NEX * 7;
 // campaign (campaign.js): 6 per enemy (hull, robed body, missile body, eye, rifle, cannon), 3 per objective node (base, core, light pillar),
 // enemy bolts, ECO orbs (mine + one per player) and the EMP pulse
-const NEN = 48, NND = 18, NBO = 40, CB = SEA + 1, ND0 = CB + NEN * 12, BO0 = ND0 + NND * 3, EC0 = BO0 + NBO, NDR = 12, DR0 = EC0 + MAXP + 2, NDYN = DR0 + NDR;
+const NEN = 48, NND = 18, NBO = 40, CB = SEA + 1, ND0 = CB + NEN * 12, BO0 = ND0 + NND * 3, EC0 = BO0 + NBO, NDR = 12, DR0 = EC0 + MAXP + 2, ER0 = DR0 + NDR, NDYN = ER0 + MAXP + 1;
 const SEAM = meshes[39], ARMS = [meshes[40], meshes[41], meshes[42]], VIEWW = [meshes[43], meshes[44], meshes[45]];
 const DYN = new Float32Array(NDYN * 12), ibDyn = device.createBuffer({ size: DYN.byteLength, usage: BU.VERTEX | BU.COPY_DST });
 const TR = new Float64Array(NTR * 8); // tracers: origin, direction, length, start time

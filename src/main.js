@@ -297,7 +297,7 @@ meshes.push(meshGun().build(), meshNomad().build(), meshFlash().build(), meshTra
 meshes.push(meshPistol().build(), meshLauncher().build(), meshMissile().build(), meshGrenade().build(), meshBall().build(), meshSea().build()); // 34 pistol, 35 launcher, 36 missile, 37 grenade, 38 ball, 39 sea
 meshes.push(...[0, 1, 2].map((w) => meshArms(w).build())); // 40-42 first-person arms holding the rifle, pistol, launcher
 meshes.push(meshGun(1).build(), meshPistol(1).build(), meshLauncher(1).build()); // 43-45 detailed first-person rifle, pistol, launcher
-meshes.push(meshSwarm().build(), meshSentinel().build(), meshHunter().build(), meshColossus().build(), meshRaider().build(), meshCorrupt().build()); // 46-51 enemies by kind
+meshes.push(meshSwarm().build(), meshSentinel().build(), meshHunter().build(), meshColossus().build(), meshRaider().build(), meshCorrupt().build(), meshEcoBot().build()); // 46-51 enemies by kind, 52 ECO
 let nV = 0, nI = 0;
 for (const m of meshes) { m.v0 = nV; m.i0 = nI; nV += m.nv; nI += m.ib.length; }
 const allV = new Uint8Array(nV * 16), allI = new Uint32Array(nI);

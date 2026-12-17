@@ -547,7 +547,7 @@ ${ABYSS ? `    alb = mix(vec3f(.62, .28, .12), vec3f(.42, .16, .48), fract(hue *
     alb += vec3f(.2, .19, .18) * eg * (.6 + .4 * F.h);
     alb = mix(alb, vec3f(.032, .034, .038) * (.8 + .4 * C.h), mk);
     alb = mix(alb, vec3f(.11, .1, .085) * (.75 + .5 * Wd.b), cl);
-    let gc = select(select(vec3f(1., .3, .07), vec3f(.75, .25, 1.), sd > .25), vec3f(.3, 1., .6), sd > .5);
+    let gc = select(select(select(vec3f(1., .3, .07), vec3f(.75, .25, 1.), sd > .25), vec3f(.3, 1., .6), sd > .5), vec3f(.35, .9, 1.), sd > .9);
     alb = mix(alb, vec3f(.02), gl); emi = gc * gl * 4. * (.75 + .25 * sin(g.cam.w * 4. + i.wp.y * 3.));
     gloss = .55 * hl + .25 * eg + .7 * mk + .12 * cl; bump = .35 * hl + .2 * mk + .8 * cl; vao = 1.;
   } else if (mat == 12) {

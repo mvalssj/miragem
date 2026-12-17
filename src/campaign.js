@@ -293,7 +293,7 @@ function compass(dt) {
 // ---------------------------------------------------------------- drawing: enemies, nodes and light pillars, bolts, ECO
 const hideI = (i) => put(i, 0, 0, 0, 0, 7, 0);
 // one model per enemy kind, packed per kind from CB + NEN * 6 so each draw covers only the enemies of its kind
-const VILM = [meshes[46], meshes[47], meshes[48], meshes[49], meshes[50], meshes[51]], VB = CB + NEN * 6, VN = [0, 0, 0, 0, 0, 0];
+const VILM = [meshes[46], meshes[47], meshes[48], meshes[49], meshes[50], meshes[51]], VB = CB + NEN * 6, VN = [0, 0, 0, 0, 0, 0], ECOB = meshes[52];
 function campPut(t) {
   let j = 0; VN.fill(0);
   for (const e of EN.values()) {
@@ -338,11 +338,16 @@ function campPut(t) {
   }
   // ECO: a small cyan light hovering at my shoulder and at every teammate's (gone if ECO was handed over)
   const eco = !objS || objS.eco;
-  o = put(EC0, F[CX] + F[RX] * 0.62 + F[FX] * 0.9, F[CY] + 0.28 + sin(t * 2) * 0.03, F[CZ] + F[RZ] * 0.62 + F[FZ] * 0.9, eco && alive && walk ? 0.016 : 0, 13, 0.5); DYN[o + 10] = 2;
+  // mine floats ahead at my right, mostly watching where I look, now and then turning to glance back at me
+  hideI(EC0);
+  const ex = F[CX] + F[RX] * 0.55 + F[FX] * 0.95, ey = F[CY] + 0.24 + sin(t * 2) * 0.025, ez = F[CZ] + F[RZ] * 0.55 + F[FZ] * 0.95;
+  const ph = t % 9, gk = ph > 7 ? sin((ph - 7) / 2 * PI) : 0, yw0 = F[YAW] - 0.3; let dy = atan2(F[CX] - ex, ez - F[CZ]) - yw0; dy = atan2(sin(dy), cos(dy));
+  qyp(put(ER0, ex, ey, ez, eco && alive && walk ? 0.045 : 0, 14, 0.95), yw0 + dy * gk, F[PIT] * 0.4 * (1 - gk) + sin(t * 1.3) * 0.08);
   for (let s = 0; s < MAXP; s++) {
     const p = slots[s] >= 0 ? players.get(slots[s]) : null, on = eco && p && p.alive;
     const sy = p ? sin(p.yaw) : 0, cw = p ? cos(p.yaw) : 0;
-    o = put(EC0 + 1 + s, p ? p.x + cw * 0.45 : 0, p ? p.y + 0.25 + sin(t * 2 + s) * 0.06 : 0, p ? p.z + sy * 0.45 : 0, on ? 0.09 : 0, 13, 0.5); DYN[o + 10] = 2;
+    hideI(EC0 + 1 + s);
+    qyp(put(ER0 + 1 + s, p ? p.x + cw * 0.45 : 0, p ? p.y + 0.25 + sin(t * 2 + s) * 0.06 : 0, p ? p.z + sy * 0.45 : 0, on ? 0.13 : 0, 14, 0.95), p ? p.yaw - 0.2 : 0, sin(t * 1.3 + s) * 0.1);
   }
   // the EMP pulse: a sphere of light that swells to its reach (15 m; 28 m in the desert, where drones keep their distance)
   const ea = t - empAt[3];
@@ -356,7 +361,7 @@ function campPut(t) {
 function campDraw(dr) {
   for (let k = 0; k < 6; k++) if (VN[k]) dr(VILM[k], VN[k], VB + NEN * k);
   dr(AVA, NEN, CB + NEN); dr(BALL, NEN, CB + NEN * 3); dr(GUNM, NEN, CB + NEN * 4); dr(LAUN, NEN, CB + NEN * 5);
-  dr(BALL, NND * 2, ND0); dr(TRC, NND, ND0 + NND * 2); dr(TRC, NBO, BO0); dr(BALL, MAXP + 2, EC0); dr(BALL, NDR, DR0);
+  dr(BALL, NND * 2, ND0); dr(TRC, NND, ND0 + NND * 2); dr(TRC, NBO, BO0); dr(BALL, MAXP + 2, EC0); dr(BALL, NDR, DR0); dr(ECOB, MAXP + 1, ER0);
 }
 
 // ---------------------------------------------------------------- menu: mode, role, chapter

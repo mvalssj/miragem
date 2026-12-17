@@ -1038,6 +1038,32 @@ function meshRaider() {
   part(m, GLO, () => m.blob([0, 1.67, 0.12], [0.1, 0, 0], [0, 0.026, 0], [0, 0, 0.05], 0.5));        // visor
   return m;
 }
+// ECO: the player's companion, a little round robot. Pearl shell split by a lit seam, a dark visor with two eyes,
+// side pods with swept fins, an antenna and a hover jet underneath. Unit radius, +z forward, material 14 with seed .95 (cyan light).
+function meshEcoBot() {
+  const m = new Mesh(), arc = (r, y, a0, a1, n) => { const p = []; for (let k = 0; k <= n; k++) { const a = a0 + (a1 - a0) * k / n; p.push([sin(a) * r, y, cos(a) * r]); } return p; };
+  part(m, HUL, () => {
+    m.blob([0, 0, 0], [0.9, 0, 0], [0, 0.88, 0], [0, 0, 0.9], 1, 22, 14);                          // shell
+    for (const sx of [-1, 1]) m.bsweep([[sx * 1.02, 0.14, -0.08], [sx * 1.1, 0.4, -0.3], [sx * 1.12, 0.56, -0.5]], 0.07, (k) => [0.2, 0.14, 0.05][k], (p) => [0, 0, 1], 0.012); // fins
+  });
+  part(m, MEC, () => {
+    m.bsweep(arc(0.8, 0.34, -0.9, 0.9, 10), 0.34, 0.2, (p) => [0, 0.94, -0.34], 0.03);                             // visor band
+    for (const y of [-0.06, 0.06]) ring(m, [0, y, 0], [1, 0, 0], [0, 0, 1], 0.9, 0.028, 32, 5);  // seam lips
+    for (const sx of [-1, 1]) m.tube([[sx * 0.78, 0.1, -0.05], [sx * 0.96, 0.1, -0.05], [sx * 1.06, 0.1, -0.05]], (k) => [0.3, 0.27, 0.22][k], 16, true); // side pods
+    m.tube([[0.1, 0.8, -0.2], [0.16, 1.08, -0.32], [0.2, 1.3, -0.42]], (k) => [0.035, 0.025, 0.015][k], 6, true); // antenna
+    m.tube([[0, -0.7, 0], [0, -0.86, 0], [0, -0.96, 0]], (k) => [0.3, 0.26, 0.2][k], 14, true);    // hover jet
+  });
+  part(m, GLO, () => {
+    for (const sx of [-1, 1]) {
+      m.blob([sx * 0.21, 0.36, 0.975], [0.14, 0, 0], [0, 0.12, -0.04], [0, 0.015, 0.045], 0.9, 12, 6);          // eyes
+      ring(m, [sx * 1.07, 0.1, -0.05], [0, 1, 0], [0, 0, 1], 0.15, 0.025, 16, 5);                    // pod lights
+    }
+    ring(m, [0, 0, 0], [1, 0, 0], [0, 0, 1], 0.895, 0.022, 32, 5);                                   // seam light
+    m.blob([0.2, 1.32, -0.43], [0.06, 0, 0], [0, 0.06, 0], [0, 0, 0.06], 1, 8, 4);                   // antenna tip
+    m.blob([0, -0.97, 0], [0.16, 0, 0], [0, 0.02, 0], [0, 0, 0.16], 1, 12, 4);                       // jet glow
+  });
+  return m;
+}
 // a guided missile, nose at +z
 function meshMissile() {
   const m = new Mesh();
