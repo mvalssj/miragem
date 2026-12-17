@@ -618,7 +618,7 @@ const key = (e, v) => {
 // behind the menu only the stats and mute keys work
 addEventListener('keydown', (e) => { if (e.target.tagName === 'INPUT' || menu && e.code !== 'KeyH' && e.code !== 'KeyM') return; sound(); key(e, 1); });
 addEventListener('keyup', (e) => key(e, 0));
-const release = () => { kf = kb = kl = kr = ku = kd = ks = jmp = firing = 0; tId = -1; tN = 0; };
+const release = () => { kf = kb = kl = kr = ku = kd = ks = jmp = firing = 0; tId = -1; tN = 0; tcRel(); };
 addEventListener('mousedown', (e) => { if (document.pointerLockElement === canvas && e.button === 0) firing = 1; else if (document.pointerLockElement === canvas && e.button === 2) throwNade(); });
 addEventListener('wheel', (e) => { if (document.pointerLockElement === canvas && walk && abs(e.deltaY) > 2) pickW((wpn + (e.deltaY > 0 ? 1 : 2)) % 3); }, { passive: true });
 addEventListener('contextmenu', (e) => e.preventDefault());
@@ -628,7 +628,7 @@ canvas.addEventListener('click', capture);
 addEventListener('mousemove', (e) => { if (document.pointerLockElement === canvas) { mdx += e.movementX; mdy += e.movementY; } });
 addEventListener('blur', release);
 const touch = (e) => {
-  e.preventDefault(); sound(); tN = e.touches.length;
+  e.preventDefault(); if (TC) return; sound(); tN = e.touches.length;
   let f = null, first = false; for (let i = 0; i < tN; i++) if (e.touches[i].identifier === tId) f = e.touches[i];
   if (!f) { tId = -1; if (tN) { f = e.touches[0]; tId = f.identifier; first = true; } }
   if (f) {
@@ -639,6 +639,67 @@ const touch = (e) => {
   }
 };
 for (const n of ['touchstart', 'touchmove', 'touchend', 'touchcancel']) canvas.addEventListener(n, touch, { passive: false });
+
+// ---------------------------------------------------------------- phones: on-screen thumbs
+// Left thumb: a joystick that appears where it lands (push to the rim to run). Right thumb: drag to aim.
+// Buttons on the right; Fire also aims while held. The page may be turned on its side (portrait phone),
+// so screen coordinates are mapped back into the page's own frame.
+const TC = matchMedia('(pointer:coarse)').matches, tcEl = $('tc'), tjb = $('tjb'), tjk = $('tjk'), tcP = new Map();
+// screen point -> page point (the body is rotated 90° in portrait)
+const tcXY = (e) => rot.matches ? [e.clientY, innerWidth - e.clientX] : [e.clientX, e.clientY];
+function tcRel() {
+  for (const [id, t] of tcP) if (t.b) t.b.classList.remove('on');
+  tcP.clear(); tjb.className = ''; tjk.style.transform = '';
+}
+if (TC) {
+  const R = () => tjb.offsetWidth * 0.5 || 60, s = () => 1100 / min(innerWidth, innerHeight);
+  const look = (t, x, y) => { const k = s(); mdx += (x - t.x) * k * 0.8; mdy += (y - t.y) * k * 0.8; t.x = x; t.y = y; };
+  const stick = (t, x, y) => {
+    const r = R(); let dx = (x - t.x0) / r, dy = (y - t.y0) / r; const m = hypot(dx, dy); if (m > 1) { dx /= m; dy /= m; }
+    const dz = m < 0.12 ? 0 : 1; kr = dz * max(0, dx); kl = dz * max(0, -dx); kb = dz * max(0, dy); kf = dz * max(0, -dy); ks = m > 0.92 ? 1 : 0;
+    tjk.style.transform = `translate(${dx * r}px,${dy * r}px)`; tjb.className = ks ? 'on run' : 'on';
+  };
+  const down = (e) => {
+    if (menu) return; e.preventDefault(); sound();
+    const [x, y] = tcXY(e), el = e.currentTarget, k = el.dataset.k || el.id, t = { k, x, y, x0: x, y0: y, b: el.tagName === 'BUTTON' ? el : null };
+    el.setPointerCapture?.(e.pointerId); tcP.set(e.pointerId, t); if (t.b) t.b.classList.add('on');
+    if (k === 'tcl') { tjb.style.left = x + 'px'; tjb.style.top = y + 'px'; stick(t, x, y); }
+    else if (k === 'fire') firing = 1;
+    else if (k === 'jmp') jmp = 1;
+    else if (k === 'use') ku = 1;
+    else if (k === 'down') kd = 1;
+    else if (k === 'dash') dash();
+    else if (k === 'rel') reload();
+    else if (k === 'nade') throwNade();
+    else if (k === 'emp') campEmp();
+    else if (k === 'wpn' && walk) pickW((wpn + 1) % 3);
+  };
+  const move = (e) => {
+    const t = tcP.get(e.pointerId); if (!t) return; e.preventDefault(); const [x, y] = tcXY(e);
+    if (t.k === 'tcl') stick(t, x, y); else if (t.k === 'tcr' || t.k === 'fire') look(t, x, y);
+  };
+  const up = (e) => {
+    const t = tcP.get(e.pointerId); if (!t) return; tcP.delete(e.pointerId); if (t.b) t.b.classList.remove('on');
+    if (t.k === 'tcl') { kf = kb = kl = kr = ks = 0; tjb.className = ''; tjk.style.transform = ''; }
+    else if (t.k === 'fire') firing = 0;
+    else if (t.k === 'jmp') jmp = 0;
+    else if (t.k === 'use') ku = 0;
+    else if (t.k === 'down') kd = 0;
+  };
+  for (const el of [$('tcl'), $('tcr'), ...tcEl.querySelectorAll('button')]) {
+    el.addEventListener('pointerdown', down); el.addEventListener('pointermove', move);
+    el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up); el.addEventListener('lostpointercapture', up);
+    el.addEventListener('contextmenu', (e) => e.preventDefault());
+  }
+  // choices are tapped directly
+  $('cha').addEventListener('click', () => campKey(0)); $('chb').addEventListener('click', () => campKey(1));
+  // which buttons apply right now: EMP in the campaign, Use when something can be used, Descend in the Abyss
+  setInterval(() => {
+    const c = (CAMP ? 'camp ' : '') + (ABYSS ? 'aby ' : '') + (prEl.innerHTML ? 'use' : '');
+    if (tcEl.className !== c) tcEl.className = c;
+    $('tda').classList.toggle('cd', dashCd > 0); $('tem').classList.toggle('cd', empT > 0);
+  }, 200);
+}
 
 // ---------------------------------------------------------------- menu
 // The scene keeps rendering (blurred by CSS) behind the menu. Esc, losing the mouse or the corner button open it.
