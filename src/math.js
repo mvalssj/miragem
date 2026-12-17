@@ -154,6 +154,48 @@ class Mesh {
       this.quad(a, d, c, b);
     }
   }
+  // the same box sweep with chamfered edges (bevel b in metres, capped to the section); the chamfer faces are
+  // flagged in this.ed so part() can mark them as worn edges. Used for the first-person weapons only.
+  bsweep(pts, w, h, upFn, b = 0.0032, caps = true) {
+    if (!this.ed) this.ed = [];
+    const rings = [];
+    for (let k = 0; k < pts.length; k++) {
+      const p = pts[k], a = pts[max(k - 1, 0)], q = pts[min(k + 1, pts.length - 1)];
+      let tx = q[0] - a[0], ty = q[1] - a[1], tz = q[2] - a[2]; const tl = hypot(tx, ty, tz) || 1; tx /= tl; ty /= tl; tz /= tl;
+      const u0 = upFn ? upFn(p, k) : [0, 1, 0];
+      let sx = u0[1] * tz - u0[2] * ty, sy = u0[2] * tx - u0[0] * tz, sz = u0[0] * ty - u0[1] * tx; const sl = hypot(sx, sy, sz) || 1; sx /= sl; sy /= sl; sz /= sl;
+      const ux = ty * sz - tz * sy, uy = tz * sx - tx * sz, uz = tx * sy - ty * sx;
+      const X = (typeof w === 'function' ? w(k) : w) / 2, Y = (typeof h === 'function' ? h(k) : h) / 2, e = min(b, X * 0.45, Y * 0.45);
+      const c = [[-X + e, -Y], [X - e, -Y], [X, -Y + e], [X, Y - e], [X - e, Y], [-X + e, Y], [-X, Y - e], [-X, -Y + e]].map(([f, g]) => [p[0] + sx * f + ux * g, p[1] + sy * f + uy * g, p[2] + sz * f + uz * g]);
+      const r = [];
+      for (let s = 0; s < 8; s++) { const i0 = this.v(...c[s]), i1 = this.v(...c[(s + 1) % 8]); if (s & 1) this.ed[i0] = this.ed[i1] = 1; r.push(i0, i1); }
+      rings.push(r);
+      if (caps && (k === 0 || k === pts.length - 1)) {
+        const qv = c.map((cc) => this.v(...cc));
+        for (let s = 1; s < 7; s++) if (k === 0) this.tri(qv[0], qv[s], qv[s + 1]); else this.tri(qv[0], qv[s + 1], qv[s]);
+      }
+    }
+    for (let k = 0; k < rings.length - 1; k++) for (let s = 0; s < 8; s++) {
+      const a = rings[k][s * 2], q = rings[k][s * 2 + 1], c = rings[k + 1][s * 2 + 1], d = rings[k + 1][s * 2];
+      this.quad(a, d, c, q);
+    }
+  }
+  // rounded box / ellipsoid: centre c, half-axis vectors a, b, d; e < 1 squares it off (superellipsoid), shared vertices
+  blob(c, a, b, d, e = 1, nu = 14, nv = 9) {
+    const sg = (x, p) => (x < 0 ? -1 : 1) * pow(abs(x), p), o = this.p.length / 3;
+    for (let j = 0; j <= nv; j++) {
+      const th = -PI / 2 + PI * j / nv, ct = sg(cos(th), e), st = sg(sin(th), e);
+      for (let i = 0; i < nu; i++) {
+        const ph = TAU * i / nu, x = ct * sg(cos(ph), e), y = st, z = ct * sg(sin(ph), e);
+        this.v(c[0] + a[0] * x + b[0] * y + d[0] * z, c[1] + a[1] * x + b[1] * y + d[1] * z, c[2] + a[2] * x + b[2] * y + d[2] * z);
+      }
+    }
+    const rh = (a[1] * b[2] - a[2] * b[1]) * d[0] + (a[2] * b[0] - a[0] * b[2]) * d[1] + (a[0] * b[1] - a[1] * b[0]) * d[2] > 0;
+    for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) {
+      const p0 = o + j * nu + i, p1 = o + j * nu + (i + 1) % nu, p2 = o + (j + 1) * nu + (i + 1) % nu, p3 = o + (j + 1) * nu + i;
+      if (rh) this.quad(p0, p3, p2, p1); else this.quad(p0, p1, p2, p3);
+    }
+  }
   // round tube along polyline with radius function
   tube(pts, rad, sides = 6, capEnd = true, auxFn = null) {
     const rings = [];
