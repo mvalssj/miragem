@@ -533,13 +533,34 @@ ${ABYSS ? `    alb = mix(vec3f(.62, .28, .12), vec3f(.42, .16, .48), fract(hue *
     alb = mix(alb, vec3f(.12, .10, .08) * (.85 + .3 * C.h), kp);
     gloss = .72 * st * (.85 + .3 * F.h) + .2 * est + .22 * pl + .1 * epl + .35 * wd + .28 * tn + .18 * gv + .1 * kp + .04 * sv; bump = .12 + .2 * (pl + tn) + .45 * gv + .3 * kp + .6 * sv; vao = 1.;
   } else if (mat == 8) {
-    // traveller: a robe in the player's colour, a pale head wrap, a dark eye slit
+    // travellers (players, Iara Voss): aux .95 dyed cloth in the player's colour, .83 skin, .7 linen, .53 leather,
+    // .35 scavenged metal, .18 canvas, below .1 rubber and lenses. Everything sun-faded on top, dusty toward the feet.
     let h = sd * 6.;
     var rc = vec3f(.42, .10, .08);
     if (h > 1.) { rc = vec3f(.12, .16, .40); } if (h > 2.) { rc = vec3f(.10, .34, .30); }
     if (h > 3.) { rc = vec3f(.45, .32, .08); } if (h > 4.) { rc = vec3f(.32, .12, .36); } if (h > 5.) { rc = vec3f(.20, .26, .10); }
-    alb = select(select(vec3f(.02), vec3f(.74, .66, .52), i.ao > .35), rc * (.75 + .4 * Wd.b), i.ao > .75);
-    gloss = .08; bump = .5; vao = 1.; flu = .15;
+    let lw = i.op - sd * 37.;
+    let tC = step(.88, i.ao); let tS = step(.78, i.ao) * (1. - tC); let tL = step(.62, i.ao) * (1. - step(.78, i.ao));
+    let tE = step(.44, i.ao) * (1. - step(.62, i.ao)); let tM = step(.26, i.ao) * (1. - step(.44, i.ao));
+    let tV = step(.1, i.ao) * (1. - step(.26, i.ao)); let tK = 1. - step(.1, i.ao);
+    let fab = tC + tL + tV;
+    let wvv = mix(1., .9 + .1 * sin(lw.x * 310. + lw.z * 310.) * sin(lw.y * 310. - lw.z * 120.), ss(6., 1.5, dist) * fab);
+    let sun = ss(.1, .9, on.y);
+    let cloth = mix(rc * (.7 + .45 * Wd.b), vec3f(.52, .45, .36), .18 + sun * .3) * (.8 + .35 * C.h);
+    let skin = vec3f(.50, .33, .23) * (.88 + .2 * C.h);
+    let lin = vec3f(.64, .56, .43) * (.78 + .32 * C.h);
+    let lea = vec3f(.23, .135, .075) * (.7 + .55 * C.h) + vec3f(.13, .1, .07) * ss(.62, .82, F.h);
+    let rst = ss(.5, .72, B.h * .6 + F.h * .4);
+    let met = mix(vec3f(.2, .2, .21) * (.7 + .5 * F.h), vec3f(.3, .14, .06) * (.7 + .5 * C.h), rst * .8) + vec3f(.18) * ss(.8, .92, F.h) * (1. - rst);
+    let cnv = vec3f(.27, .26, .18) * (.72 + .45 * B.h) * (.85 + .2 * C.h);
+    alb = (cloth * tC + skin * tS + lin * tL + lea * tE + met * tM + cnv * tV + vec3f(.025, .025, .028) * tK) * wvv;
+    // dust kicked up from the ground, stains and sweat marks, frayed darker hems
+    let dst = ss(1.1, .05, lw.y) * (.45 + .55 * B.h) * (1. - tS) * (1. - tK * .6);
+    let stn = ss(.55, .8, textureSampleLevel(tD, sR, vec2f(lw.x * 2.1 + lw.z * 1.7, lw.y * .6), 0.).b) * (fab + tE) * .3;
+    alb *= 1. - stn;
+    alb = mix(alb, vec3f(.5, .42, .31) * (.85 + .25 * F.h), dst * .6 + ss(.55, .95, on.y) * .2 * (fab + tE));
+    gloss = (.05 * fab + .28 * tS + .32 * tE + .55 * tM * (1. - rst) + .12 * tM * rst + .75 * tK) * (1. - dst * .7);
+    bump = .55 * fab + .15 * tS + .55 * tE + .35 * tM + .1 * tK; vao = 1.; flu = .15 * (tC + tL) + .25 * tS;
   } else if (mat == 9) {
     // muzzle flash and tracers: pure light
     alb = vec3f(0.); emi = mix(vec3f(14., 8., 2.6), vec3f(9., 5.5, 2.), sd); bump = 0.;
@@ -575,8 +596,26 @@ ${ABYSS ? `    alb = mix(vec3f(.62, .28, .12), vec3f(.42, .16, .48), fract(hue *
     alb = mix(alb, vec3f(.5, .42, .3) * (.8 + .3 * C.h), dust);
     let gc = select(select(select(vec3f(1., .3, .07), vec3f(.75, .25, 1.), sd > .25), vec3f(.3, 1., .6), sd > .5), vec3f(.35, .9, 1.), sd > .9);
     let flk = 1. - ec * .55 * step(.93, fract(sin(floor(g.cam.w * 14.) * 91.7) * 437.6));   // ECO's worn light stutters now and then
+    // every enemy but ECO: a scavenged war machine. Rust blooms in the hollows, paint chipped at the edges, oil and grime
+    // streaked downward, sand settled on top, plate seams; cloth (the raiders' fatigues) in faded desert camouflage
+    let ne = 1. - ec; let lw = i.op - sd * 37.;
+    let rs = ss(.56, .74, B.h * .45 + C.h * .35 + F.h * .2 + (1. - on.y) * .08) * (hl + mk) * ne;
+    let ch2 = ss(.62, .72, C.h * .45 + F.h * .55 + eg * .6) * hl * ne * (1. - rs);
+    let sq2 = textureSampleLevel(tD, sR, vec2f(lw.x * 1.7 + lw.z * 1.3, lw.y * .22), 0.).b;
+    let gk2 = ss(.5, .78, sq2) * (.35 + .65 * ss(.5, -.3, on.y)) * ne;
+    let sc2 = ss(.9, .965, textureSampleLevel(tD, sR, vec2f(lw.x * 3.1 + lw.y * 1.7, lw.z * .6 - lw.y * .5), 0.).b) * hl * ne;
+    let pg = abs(fract(lw * vec3f(2.3, 2.7, 1.9)) - .5);
+    let sm2 = max(ss(.475, .493, pg.x) * (1. - abs(on.x)), ss(.475, .493, pg.z) * (1. - abs(on.z))) * hl * ne;
+    let ds2 = ss(.3, .85, on.y) * ss(.3, .7, B.h * .6 + C.h * .4) * .55 * ne;
+    alb = mix(alb, vec3f(.30, .13, .055) * (.6 + .6 * F.h) * (.8 + .3 * C.h), rs * .85);
+    alb = mix(alb, vec3f(.40, .39, .38) * (.75 + .45 * F.h), ch2);
+    alb = mix(alb, vec3f(.55), sc2 * .35 * (1. - rs));
+    alb *= (1. - gk2 * .45) * (1. - sm2 * .6);
+    let cmo = mix(mix(vec3f(.36, .30, .21), vec3f(.20, .21, .13), ss(.45, .55, B.h)), vec3f(.12, .09, .06), ss(.55, .62, C.h * .7 + B.h * .3)) * (.75 + .4 * F.h);
+    alb = mix(alb, cmo, cl * ne);
+    alb = mix(alb, vec3f(.5, .42, .3) * (.8 + .3 * C.h), ds2 * (1. - gl));
     alb = mix(alb, vec3f(.02), gl); emi = gc * gl * 4. * (.75 + .25 * sin(g.cam.w * 4. + i.wp.y * 3.)) * flk;
-    gloss = (.55 * hl + .25 * eg + .7 * mk + .12 * cl) * (1. - grime * .6 - dust * .8 - pan * .5) + chip * .35 + scr * .2; bump = .35 * hl + .2 * mk + .8 * cl; vao = 1.;
+    gloss = (.55 * hl + .25 * eg + .7 * mk + .12 * cl) * (1. - grime * .6 - dust * .8 - pan * .5) * (1. - rs * .8 - ds2 * .8 - gk2 * .3) + chip * .35 + scr * .2 + ch2 * .3 + sc2 * .2; bump = (.35 + .5 * rs) * hl + (.2 + .4 * rs) * mk + .8 * cl; vao = 1.;
   } else if (mat == 12) {
     // the sea: grey-green water, reflecting the overcast sky, foam rolling in toward the shore
     let s1 = textureSampleLevel(tW, sR, i.wp.xz * .045 + g.cam.w * vec2f(.004, .002), 0.).ba;
