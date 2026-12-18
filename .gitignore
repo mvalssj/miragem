@@ -3,3 +3,6 @@ cert/
 campaign.json
 server.log
 dev.html
+contas.json
+contas.json.tmp
+.segredo
