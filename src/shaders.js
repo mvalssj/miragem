@@ -594,6 +594,11 @@ ${ABYSS ? `    alb = mix(vec3f(.62, .28, .12), vec3f(.42, .16, .48), fract(hue *
   } else if (mat == 11) {
     // explosion smoke and dust
     alb = vec3f(.62, .54, .42) * (.75 + .4 * B.h); emi = vec3f(.5, .3, .12) * sd * sd; bump = 1.4; vao = 1.; gloss = 0.; flu = .4;
+  } else if (mat == 15) {
+    // bullet mark: a sooty pit, then a ring of pale chipped dust that thins out at the edge
+    let rim = ss(.1, .9, i.ao);
+    alb = mix(vec3f(.018, .016, .014), vec3f(.36, .31, .25) * (.75 + .5 * F.h), rim * .8) * (.85 + .3 * hs(sd * 91.7));
+    gloss = .03; bump = .9; vao = 1.;
   } else {
     // desert shrubs: dusty olive stems, red-orange blossoms at the tips of some
     let hue = fract(sd * 5.73);

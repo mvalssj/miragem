@@ -18,8 +18,8 @@ const GUNM = meshes[30], AVA = meshes[31], FLASH = meshes[32], TRC = meshes[33],
 const A0 = 4, TR0 = A0 + MAXP * 5, P0 = TR0 + NTR, E0 = P0 + NPJ * 3, SEA = E0 + NEX * 7;
 // campaign (campaign.js): 6 per enemy (hull, robed body, missile body, eye, rifle, cannon), 3 per objective node (base, core, light pillar),
 // enemy bolts, ECO orbs (mine + one per player) and the EMP pulse
-const NEN = 48, NND = 18, NBO = 40, CB = SEA + 1, ND0 = CB + NEN * 12, BO0 = ND0 + NND * 3, EC0 = BO0 + NBO, NDR = 12, DR0 = EC0 + MAXP + 2, ER0 = DR0 + NDR, SH0 = ER0 + MAXP + 1, NDYN = SH0 + 2;
-const SEAM = meshes[39], ARMS = [meshes[40], meshes[41], meshes[42]], VIEWW = [meshes[43], meshes[44], meshes[45]];
+const NEN = 48, NND = 18, NBO = 40, CB = SEA + 1, ND0 = CB + NEN * 12, BO0 = ND0 + NND * 3, EC0 = BO0 + NBO, NDR = 12, DR0 = EC0 + MAXP + 2, ER0 = DR0 + NDR, SH0 = ER0 + MAXP + 1, NMK = 96, MK0 = SH0 + 2, NDYN = MK0 + NMK;
+const MARKM = meshes[53], SEAM = meshes[39], ARMS = [meshes[40], meshes[41], meshes[42]], VIEWW = [meshes[43], meshes[44], meshes[45]];
 const DYN = new Float32Array(NDYN * 12), ibDyn = device.createBuffer({ size: DYN.byteLength, usage: BU.VERTEX | BU.COPY_DST });
 const TR = new Float64Array(NTR * 8); // tracers: origin, direction, length, start time
 const EX = new Float64Array(NEX * 4); let nEx = 0; // explosions: position, start time
@@ -68,6 +68,124 @@ function rayCap(ox, oy, oz, dx, dy, dz, cx, ay, by, cz, r) {
   return best;
 }
 
+// ---------------------------------------------------------------- the solid props (rocks, trunks, saguaros...): see buildCols in world.js
+const CD = COL.D, CSt = COL.start, CIt = COL.items, CStamp = COL.stamp, HIT = new Float64Array(4); let cRay = 0;
+const bobY = (o) => (CD[o + 20] ? sin(F[TIME] * 0.3 + CD[o + 21] * 40) * CD[o + 20] : 0); // floating rocks drift up and down (as in the shader)
+// a ray against one prop's own triangles, in its frame: distance (< lim) or -1; the surface normal goes to HIT
+function rayMesh(j, ox, oy, oz, dx, dy, dz, lim) {
+  const o = j * CST, by = bobY(o), cx = CD[o + 9] - ox, cy = CD[o + 10] + by - oy, cz = CD[o + 11] - oz, tb = cx * dx + cy * dy + cz * dz, br = CD[o + 12];
+  if (tb + br < 0 || tb - br > lim || cx * cx + cy * cy + cz * cz - tb * tb > br * br) return -1;
+  const s = CD[o + 3], qi = [-CD[o + 4], -CD[o + 5], -CD[o + 6], CD[o + 7]];
+  const L = qVec(qi, [(ox - CD[o]) / s, (oy - CD[o + 1] - by) / s, (oz - CD[o + 2]) / s]), V = qVec(qi, [dx, dy, dz]);
+  const G = COL.geo[CD[o + 8]], P = G.P, I = G.I; let best = lim / s, bi = -1;
+  for (let t = 0; t < I.length; t += 3) {
+    const a = I[t] * 3, b = I[t + 1] * 3, c = I[t + 2] * 3;
+    const e1x = P[b] - P[a], e1y = P[b + 1] - P[a + 1], e1z = P[b + 2] - P[a + 2], e2x = P[c] - P[a], e2y = P[c + 1] - P[a + 1], e2z = P[c + 2] - P[a + 2];
+    const px = V[1] * e2z - V[2] * e2y, py = V[2] * e2x - V[0] * e2z, pz = V[0] * e2y - V[1] * e2x, det = e1x * px + e1y * py + e1z * pz;
+    if (det > -1e-9 && det < 1e-9) continue;
+    const inv = 1 / det, sx = L[0] - P[a], sy = L[1] - P[a + 1], sz = L[2] - P[a + 2], u = (sx * px + sy * py + sz * pz) * inv;
+    if (u < 0 || u > 1) continue;
+    const qx = sy * e1z - sz * e1y, qy = sz * e1x - sx * e1z, qz = sx * e1y - sy * e1x, v = (V[0] * qx + V[1] * qy + V[2] * qz) * inv;
+    if (v < 0 || u + v > 1) continue;
+    const tt = (e2x * qx + e2y * qy + e2z * qz) * inv;
+    if (tt > 0 && tt < best) { best = tt; bi = t; }
+  }
+  if (bi < 0) return -1;
+  const a = I[bi] * 3, b = I[bi + 1] * 3, c = I[bi + 2] * 3, e1 = [P[b] - P[a], P[b + 1] - P[a + 1], P[b + 2] - P[a + 2]], e2 = [P[c] - P[a], P[c + 1] - P[a + 1], P[c + 2] - P[a + 2]];
+  let n = qVec([CD[o + 4], CD[o + 5], CD[o + 6], CD[o + 7]], [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]]);
+  const nl = hypot(n[0], n[1], n[2]) || 1, sg = n[0] * dx + n[1] * dy + n[2] * dz > 0 ? -1 / nl : 1 / nl;
+  HIT[0] = n[0] * sg; HIT[1] = n[1] * sg; HIT[2] = n[2] * sg; HIT[3] = j;
+  return best * s;
+}
+// first prop along a ray (walking the grid cells it crosses), or lim
+function rayProps(ox, oy, oz, dx, dy, dz, lim) {
+  const id = ++cRay; let best = lim, hx = 0, hy = 0, hz = 0, hj = -1;
+  let cx = floor((ox - CGO) / CGW), cz = floor((oz - CGO) / CGW);
+  const sx = dx > 0 ? 1 : -1, sz = dz > 0 ? 1 : -1, tdx = dx ? abs(CGW / dx) : 1e9, tdz = dz ? abs(CGW / dz) : 1e9;
+  let tmx = dx ? ((cx + (dx > 0 ? 1 : 0)) * CGW + CGO - ox) / dx : 1e9, tmz = dz ? ((cz + (dz > 0 ? 1 : 0)) * CGW + CGO - oz) / dz : 1e9;
+  for (let it = 0; it < 160; it++) {
+    if (cx >= 0 && cz >= 0 && cx < CGN && cz < CGN) {
+      const c = cx + cz * CGN;
+      for (let k = CSt[c]; k < CSt[c + 1]; k++) {
+        const j = CIt[k]; if (CStamp[j] === id) continue; CStamp[j] = id;
+        const t = rayMesh(j, ox, oy, oz, dx, dy, dz, best); if (t >= 0) { best = t; hx = HIT[0]; hy = HIT[1]; hz = HIT[2]; hj = j; }
+      }
+    } else if ((cx < 0 && sx < 0) || (cz < 0 && sz < 0) || (cx >= CGN && sx > 0) || (cz >= CGN && sz > 0)) break;
+    const tn = min(tmx, tmz); if (tn >= best) break;
+    if (tmx < tmz) { cx += sx; tmx += tdx; } else { cz += sz; tmz += tdz; }
+  }
+  HIT[0] = hx; HIT[1] = hy; HIT[2] = hz; HIT[3] = hj;
+  return best;
+}
+// closest points of segments p0-p1 and q0-q1 (Ericson): parameters into SS
+const SGP = new Float64Array(2);
+function segSeg(p0x, p0y, p0z, d1x, d1y, d1z, q0x, q0y, q0z, d2x, d2y, d2z) {
+  const rx = p0x - q0x, ry = p0y - q0y, rz = p0z - q0z, a = d1x * d1x + d1y * d1y + d1z * d1z, e = d2x * d2x + d2y * d2y + d2z * d2z, f = d2x * rx + d2y * ry + d2z * rz;
+  let s = 0, t = 0;
+  if (e < 1e-9) { s = a > 1e-9 ? clamp(-(d1x * rx + d1y * ry + d1z * rz) / a, 0, 1) : 0; }
+  else {
+    const c = d1x * rx + d1y * ry + d1z * rz, b = d1x * d2x + d1y * d2y + d1z * d2z, dn = a * e - b * b;
+    s = dn > 1e-9 ? clamp((b * f - c * e) / dn, 0, 1) : 0; t = (b * s + f) / e;
+    if (t < 0) { t = 0; s = clamp(-c / a, 0, 1); } else if (t > 1) { t = 1; s = clamp((b - c) / a, 0, 1); }
+  }
+  SGP[0] = s; SGP[1] = t;
+}
+// pushes my body (a capsule from the feet to the eyes, 0.3 m wide) out of the props in my cell; true when standing on one
+const BODYR = 0.3;
+function pushProps() {
+  const c = cCellOf(F[CX], F[CZ]); if (c < 0) return false;
+  let top = false;
+  for (let k = CSt[c]; k < CSt[c + 1]; k++) {
+    const o = CIt[k] * CST, r = CD[o + 19]; if (!r) continue;
+    const R = r + BODYR, by = bobY(o), fy = F[CY] - EYE + BODYR, hy = F[CY] - 0.1;
+    const ax = CD[o + 13], ay = CD[o + 14] + by, az = CD[o + 15], ex = CD[o + 16] - ax, ey = CD[o + 17] - CD[o + 14], ez = CD[o + 18] - az;
+    if (abs(F[CX] - ax) > R + abs(ex) + 0.1 || abs(F[CZ] - az) > R + abs(ez) + 0.1) continue;
+    segSeg(F[CX], fy, F[CZ], 0, hy - fy, 0, ax, ay, az, ex, ey, ez);
+    const px = F[CX], py = fy + (hy - fy) * SGP[0], pz = F[CZ], qx = ax + ex * SGP[1], qy = ay + ey * SGP[1], qz = az + ez * SGP[1];
+    let nx = px - qx, ny = py - qy, nz = pz - qz; const d = sqrt(nx * nx + ny * ny + nz * nz);
+    if (d >= R) continue;
+    if (d < 1e-4) { nx = 1; ny = 0; nz = 0; } else { nx /= d; ny /= d; nz /= d; }
+    if (ny > 0.6 || (!ex && !ey && !ez && ay + r < F[CY] - EYE + 0.5)) { // on top, or a low rock to step onto: rise straight up until the feet clear it (no sliding off)
+      const h2 = (px - qx) * (px - qx) + (pz - qz) * (pz - qz), up = qy - py + sqrt(max(0, R * R - h2));
+      if (up > 0) F[CY] += min(up, 0.6); if (F[VY] < 0) F[VY] = 0; top = true;
+    } else if (ny < -0.6) { F[CY] -= R - d; if (F[VY] > 0) F[VY] = 0; } // head under a leaning trunk
+    else { // the side: slide around it
+      const hl = hypot(nx, nz) || 1, ux = nx / hl, uz = nz / hl, pe = (R - d) / hl;
+      F[CX] += ux * pe; F[CZ] += uz * pe; const vn = F[VX] * ux + F[VZ] * uz; if (vn < 0) { F[VX] -= ux * vn; F[VZ] -= uz * vn; }
+    }
+  }
+  return top;
+}
+const cCellOf = (x, z) => { const i = floor((x - CGO) / CGW), k = floor((z - CGO) / CGW); return i < 0 || k < 0 || i >= CGN || k >= CGN ? -1 : i + k * CGN; };
+
+// ---------------------------------------------------------------- bullet marks: on the rock, the walls and the props
+const MK = new Float64Array(NMK * 12); let nMk = 0; // position, rotation, size, appears at, seed, bob
+// the rock's surface where a ray first enters it (refined) and its normal, into HIT; false if none within lim
+function rockHit(ox, oy, oz, dx, dy, dz, t) {
+  let lo = max(0.3, t - 0.06); while (lo > 0.3 && sdp(ox + dx * lo, oy + dy * lo, oz + dz * lo) > 0) lo -= 0.1;
+  let hi = t; for (let i = 0; i < 8; i++) { const m = (lo + hi) / 2; if (sdp(ox + dx * m, oy + dy * m, oz + dz * m) > 0) hi = m; else lo = m; }
+  const x = ox + dx * hi, y = oy + dy * hi, z = oz + dz * hi, e = 0.2;
+  let gx = sdp(x - e, y, z) - sdp(x + e, y, z), gy = sdp(x, y - e, z) - sdp(x, y + e, z), gz = sdp(x, y, z - e) - sdp(x, y, z + e); const l = hypot(gx, gy, gz);
+  if (l < 1e-5) { gx = -dx; gy = -dy; gz = -dz; } else { gx /= l; gy /= l; gz /= l; }
+  HIT[0] = gx; HIT[1] = gy; HIT[2] = gz; HIT[3] = -1;
+  return hi;
+}
+// a mark at distance t along the ray, on the surface with normal HIT (a prop's index in HIT[3]); shows when the tracer gets there
+function bulletMark(ox, oy, oz, dx, dy, dz, t, sz) {
+  const j = HIT[3] | 0, o = (nMk++ % NMK) * 12, nx = HIT[0], ny = HIT[1], nz = HIT[2], lift = j >= 0 ? 0.008 : 0.02, q = qMul(qFromY(nx, ny, nz), qAxis(0, 1, 0, rnd() * TAU));
+  const bob = j >= 0 ? CD[j * CST + 20] : 0, sd = j >= 0 ? CD[j * CST + 21] : rnd();
+  MK[o] = ox + dx * t + nx * lift; MK[o + 1] = oy + dy * t + ny * lift - (j >= 0 ? bobY(j * CST) : 0); MK[o + 2] = oz + dz * t + nz * lift;
+  MK[o + 3] = q[0]; MK[o + 4] = q[1]; MK[o + 5] = q[2]; MK[o + 6] = q[3]; MK[o + 7] = sz * rr(0.85, 1.2); MK[o + 8] = F[TIME] + t / 240; MK[o + 9] = sd; MK[o + 10] = bob;
+}
+// where a bullet along this ray stops on the rock or a prop (up to lim), marking it; returns the distance
+function impact(ox, oy, oz, dx, dy, dz, lim) {
+  let t = rayRock(ox, oy, oz, dx, dy, dz, lim);
+  const tp = rayProps(ox, oy, oz, dx, dy, dz, t);
+  if (tp < t) return tp;
+  if (t < lim) t = rockHit(ox, oy, oz, dx, dy, dz, t);
+  return t;
+}
+
 // ---------------------------------------------------------------- movement (called from frame() instead of flying)
 function step(dt, yaw, pitch) {
   const sp = (ks ? 9 : 5.4) * (CAMP && roleV === 3 ? 1.15 : 1) * (BEACH && F[CY] - EYE < WL - 0.3 ? 0.55 : ABYSS ? 0.85 : 1), mf = alive ? (tId >= 0 ? 0.7 : kf - kb) : 0, mr = alive ? kr - kl : 0, sy = sin(yaw), cw = cos(yaw);
@@ -86,6 +204,7 @@ function step(dt, yaw, pitch) {
   // stand on the ground: step up slopes and rocks, fall when there is nothing below
   const g = groundBelow(F[CX], F[CY], F[CZ], EYE + 0.45);
   if (g >= 0 && g < EYE + (grounded && F[VY] <= 0 ? 0.4 : 0.02)) { F[CY] += EYE - g; if (F[VY] < 0) F[VY] = 0; grounded = true; } else grounded = false;
+  if (pushProps()) grounded = true; // the rocks, trunks and saguaros: walk around them, stand on the low ones
   if (grounded) { const b0 = floor(bobT * 1.7 / PI), sp = sqrt(vx * vx + vz * vz); bobT += sp * dt; if (walk && sp > 1.5 && floor(bobT * 1.7 / PI) !== b0) fx(STEP, min(1, sp / 7)); }
 }
 
@@ -106,7 +225,8 @@ function shoot() {
   const a = (rnd() - 0.5) * spr, b = (rnd() - 0.5) * spr;
   let dx = fx + rx * a + ux * b, dy = fy + uy * b, dz = fz + rz * a + uz * b; const dl = sqrt(dx * dx + dy * dy + dz * dz); dx /= dl; dy /= dl; dz /= dl;
   const ox = F[CX], oy = F[CY], oz = F[CZ];
-  let t = rayRock(ox, oy, oz, dx, dy, dz, 220), hit = -1, head = 0;
+  let t = impact(ox, oy, oz, dx, dy, dz, 220), hit = -1, head = 0;
+  const tw = t, hw = [HIT[0], HIT[1], HIT[2], HIT[3]]; // the rock or prop it stops on, unless someone is in the way
   if (CAMP) { const r = enemyRay(ox, oy, oz, dx, dy, dz, t); if (r) { t = r[0]; send({ t: 'ehit', id: r[1], head: r[2], w: wpn }); const he = EN.get(r[1]); if (he) he.hT = F[TIME]; hitT = 0.18; fx(HITM, r[2] ? 1.35 : 1); hmEl.className = r[2] ? 'h' : ''; } }
   else for (const p of players.values()) {
     if (!p.alive) continue;
@@ -119,6 +239,7 @@ function shoot() {
   const [mr, md, mf] = MUZ[wpn], mx = ox + rx * mr - ux * md + fx * mf, my = oy - uy * md + fy * mf, mz = oz + rz * mr - uz * md + fz * mf;
   const ex = ox + dx * t, ey = oy + dy * t, ez = oz + dz * t;
   tracer(mx, my, mz, ex, ey, ez);
+  if (t >= tw && tw < 220) { HIT.set(hw); bulletMark(ox, oy, oz, dx, dy, dz, tw, wpn ? 0.05 : 0.06); }
   send({ t: 'shot', o: [mx, my, mz], e: [ex, ey, ez], w: wpn });
   ammoW[wpn]--; fireT = WPN[wpn].rate; flashT = 0.05; recoil = min(recoil + 1, 3); kick += wpn ? 0.022 + rnd() * 0.008 : 0.011 + rnd() * 0.006; l2x += (rnd() - 0.5) * 0.008;
   bang(wpn ? 0.75 : 1, 0);
@@ -158,7 +279,7 @@ function stepPJ(dt) {
         const k = min(1, dt * 3.2); dx += (tx / tl - dx) * k; dy += (ty / tl - dy) * k; dz += (tz / tl - dz) * k; const l = hypot(dx, dy, dz); dx /= l; dy /= l; dz /= l;
       }
       sp = min(46, sp + dt * 40); q.vx = dx * sp; q.vy = dy * sp; q.vz = dz * sp;
-      const len = sp * dt, h = segRock(q.x, q.y, q.z, dx, dy, dz, len);
+      const len = sp * dt, hr = segRock(q.x, q.y, q.z, dx, dy, dz, len), hp = rayProps(q.x, q.y, q.z, dx, dy, dz, len), h = hp < len && (hr < 0 || hp < hr) ? hp : hr;
       if (h >= 0) { q.x += dx * h; q.y += dy * h; q.z += dz * h; explode(i); continue; }
       q.x += dx * len; q.y += dy * len; q.z += dz * len;
       let hitP = CAMP ? enemyNear(q.x, q.y, q.z) : false; if (!CAMP) for (const p of players.values()) if (p.alive && capD(q.x, q.y, q.z, p) < 0.6) hitP = true;
@@ -166,8 +287,11 @@ function stepPJ(dt) {
       if (q.x * q.x + q.z * q.z > 175 * 175 || q.y > 60) PJ.splice(i, 1);
     } else {
       q.vy -= 17 * dt;
-      const nx = q.x + q.vx * dt, ny = q.y + q.vy * dt, nz = q.z + q.vz * dt;
-      if (sdp(nx, ny, nz) > 0) { // bounce off the rock
+      const nx = q.x + q.vx * dt, ny = q.y + q.vy * dt, nz = q.z + q.vz * dt, gl0 = hypot(q.vx, q.vy, q.vz) * dt;
+      if (gl0 > 1e-4 && rayProps(q.x, q.y, q.z, q.vx * dt / gl0, q.vy * dt / gl0, q.vz * dt / gl0, gl0 + 0.08) < gl0 + 0.08) { // bounce off a prop
+        const n0 = HIT[0], n1 = HIT[1], n2 = HIT[2], vn = q.vx * n0 + q.vy * n1 + q.vz * n2;
+        if (vn < 0) { q.vx -= 1.4 * vn * n0; q.vy -= 1.4 * vn * n1; q.vz -= 1.4 * vn * n2; q.vx *= 0.65; q.vy *= 0.65; q.vz *= 0.65; if (-vn > 2) click(0.12); }
+      } else if (sdp(nx, ny, nz) > 0) { // bounce off the rock
         const e = 0.12; let gx = sdp(nx + e, ny, nz) - sdp(nx - e, ny, nz), gy = sdp(nx, ny + e, nz) - sdp(nx, ny - e, nz), gz = sdp(nx, ny, nz + e) - sdp(nx, ny, nz - e);
         let gl = hypot(gx, gy, gz); if (gl < 1e-6) { gx = 0; gy = -1; gz = 0; gl = 1; }
         const n0 = -gx / gl, n1 = -gy / gl, n2 = -gz / gl, vn = q.vx * n0 + q.vy * n1 + q.vz * n2;
@@ -283,6 +407,12 @@ function fillDyn() {
     o = wpn === 2 ? put(SH0 + 1, cx + cw * 0.22 + sy * 0.1, py + 1.48, cz + sy * 0.22 - cw * 0.1, on, 7, 0) : put(SH0 + 1, cx + cw * 0.12 + sy * 0.38, py + 1.3, cz + sy * 0.12 - cw * 0.38, on, 7, 0);
     qyp(o, yaw, pt);
   }
+  // bullet marks: they appear when the tracer arrives and fade out after 40 s (or when 96 newer ones replace them)
+  for (let i = 0; i < NMK; i++) {
+    const a = i * 12, age = t - MK[a + 8], s = MK[a + 8] > 0 && age >= 0 ? MK[a + 7] * min(1, (46 - age) / 6) : 0;
+    o = put(MK0 + i, MK[a], MK[a + 1], MK[a + 2], s > 0 ? s : 0, 15, MK[a + 9]);
+    DYN[o + 4] = MK[a + 3]; DYN[o + 5] = MK[a + 4]; DYN[o + 6] = MK[a + 5]; DYN[o + 7] = MK[a + 6]; DYN[o + 11] = MK[a + 10];
+  }
   Q.writeBuffer(ibDyn, 0, DYN);
 }
 function shadowDyn(r) {
@@ -299,7 +429,7 @@ function drawDyn(r) {
   dr(VIEWW[0], 1, 0); dr(VIEWW[1], 1, 1); dr(VIEWW[2], 1, 2); dr(FLASH, 1, 3); dr(ARMS[0], 1, 0); dr(ARMS[1], 1, 1); dr(ARMS[2], 1, 2);
   dr(AVA, MAXP, A0); dr(GUNM, MAXP, A0 + MAXP); dr(PIST, MAXP, A0 + MAXP * 2); dr(LAUN, MAXP, A0 + MAXP * 3); dr(FLASH, MAXP, A0 + MAXP * 4);
   dr(TRC, NTR, TR0); dr(MISM, NPJ, P0); dr(NADM, NPJ, P0 + NPJ); dr(FLASH, NPJ, P0 + NPJ * 2);
-  dr(BALL, NEX, E0); dr(BALL, NEX * 6, E0 + NEX);
+  dr(BALL, NEX, E0); dr(BALL, NEX * 6, E0 + NEX); dr(MARKM, NMK, MK0);
   if (BEACH) { qyp(put(SEA, 0, WL, 0, 1, 12, 0), 0, 0); dr(SEAM, 1, SEA); }
   if (CAMP) campDraw(dr);
 }
@@ -393,6 +523,10 @@ function joinGame(name) {
       case 'shot': {
         const p = players.get(m.id); if (p) p.fl = 0.06;
         tracer(m.o[0], m.o[1], m.o[2], m.e[0], m.e[1], m.e[2]);
+        if (m.w !== 2) { // their bullet marks the rock or prop it stopped on (not a player)
+          const ex = m.e[0] - m.o[0], ey = m.e[1] - m.o[1], ez = m.e[2] - m.o[2], l = hypot(ex, ey, ez);
+          if (l > 0.5 && l < 230) { const t = impact(m.o[0], m.o[1], m.o[2], ex / l, ey / l, ez / l, l + 0.6); if (abs(t - l) < 0.45) bulletMark(m.o[0], m.o[1], m.o[2], ex / l, ey / l, ez / l, t, m.w === 1 ? 0.05 : 0.06); }
+        }
         const dx = m.o[0] - F[CX], dz = m.o[2] - F[CZ], d = hypot(dx, m.o[1] - F[CY], dz), v = min(1, 14 / (d + 6)), pan = (dx * F[RX] + dz * F[RZ]) / (d + 1);
         if (m.w === 2) whoosh(v, pan); else bang(m.w === 1 ? v * 0.75 : v, pan);
         break;
