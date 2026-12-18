@@ -309,7 +309,7 @@ const EB = { t: 0, next: 4, side: 1, hop: -9, scan: -9, glance: -9, sx: 0, sy: 0
 // one model per enemy kind, packed per kind from CB + NEN * 6 so each draw covers only the enemies of its kind
 const VILM = [meshes[46], meshes[47], meshes[48], meshes[49], meshes[50], meshes[51]], VB = CB + NEN * 6, VN = [0, 0, 0, 0, 0, 0], ECOB = meshes[52], IARA = meshes[54];
 function campPut(t) {
-  let j = 0; VN.fill(0);
+  let j = 0, o; VN.fill(0);   // o: declared here, an undeclared one clashed with a minified name and threw every frame
   for (const e of EN.values()) {
     if (j >= NEN) break;
     const K = EKC[e.k], fx = sin(e.yaw), fz = -cos(e.yaw), sy = sin(e.yaw), cw = cos(e.yaw);
