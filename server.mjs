@@ -9,7 +9,7 @@ import https from 'node:https';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import { readFileSync, existsSync, writeFileSync, mkdirSync, appendFileSync } from 'node:fs';
+import { readFileSync, existsSync, writeFileSync, mkdirSync, appendFileSync, statSync, createReadStream } from 'node:fs';
 import selfsigned from 'selfsigned';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
@@ -50,6 +50,20 @@ const handler = (req, res) => {
   if (req.url === '/mapa') { res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify({ m: MAPA, mode: MODE, ...camp.info() })); return; }
   const vo = /^\/vo\/([0-9a-f]{8})\.ogg$/.exec(req.url.split('?')[0]), vf = vo && path.join(here, 'vo', vo[1] + '.ogg');
   if (vf && existsSync(vf)) { res.writeHead(200, { 'content-type': 'audio/ogg', 'cache-control': 'public, max-age=604800' }); res.end(readFileSync(vf)); return; }
+  // the opening video: streamed in pieces (Range), so it starts playing before it has all arrived
+  if (req.url.split('?')[0] === '/abertura.mp4') {
+    const mf = path.join(here, 'media', 'abertura.mp4');
+    if (!existsSync(mf)) { res.writeHead(404); res.end(); return; }
+    const size = statSync(mf).size, h = { 'content-type': 'video/mp4', 'accept-ranges': 'bytes', 'cache-control': 'public, max-age=604800' };
+    const r = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || '');
+    let a = 0, b = size - 1;
+    if (r) { a = r[1] ? +r[1] : size - +r[2]; if (r[1] && r[2]) b = Math.min(+r[2], size - 1); }
+    if (r && (a < 0 || a > b || a >= size)) { res.writeHead(416, { 'content-range': `bytes */${size}` }); res.end(); return; }
+    res.writeHead(r ? 206 : 200, { ...h, 'content-length': b - a + 1, ...(r ? { 'content-range': `bytes ${a}-${b}/${size}` } : {}) });
+    if (req.method === 'HEAD') { res.end(); return; }
+    createReadStream(mf, { start: a, end: b }).pipe(res);
+    return;
+  }
   const f = PAGES[req.url.split('?')[0]], file = f && path.join(here, f);
   if (!file || !existsSync(file)) { res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' }); res.end(f ? `${f} não existe: rode "npm run build" primeiro.` : 'Não encontrado'); return; }
   res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
