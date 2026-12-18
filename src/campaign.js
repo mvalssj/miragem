@@ -122,7 +122,7 @@ function bolt(m) {
     if (!alive) return;
     if (iframeT > 0) { feed('<i>Esquivou</i>'); return; }
     const tx = F[CX] - ox, ty = F[CY] - 0.5 - oy, tz = F[CZ] - oz, tl = hypot(tx, ty, tz) || 1;
-    if (rayRock(ox, oy, oz, tx / tl, ty / tl, tz / tl, tl) >= tl - 0.8) { send({ t: 'eh', d: m.d, k: m.k }); dmgDir(ox, oz); }
+    if (rayRock(ox, oy, oz, tx / tl, ty / tl, tz / tl, tl) >= tl - 0.8 && rayProps(ox, oy, oz, tx / tl, ty / tl, tz / tl, tl) >= tl - 0.8) { send({ t: 'eh', d: m.d, k: m.k }); dmgDir(ox, oz); }
   }, min(700, l / sp * 1000));
 }
 

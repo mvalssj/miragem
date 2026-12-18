@@ -302,6 +302,7 @@ meshes.push(meshPistol().build(), meshLauncher().build(), meshMissile().build(),
 meshes.push(...[0, 1, 2].map((w) => meshArms(w).build())); // 40-42 first-person arms holding the rifle, pistol, launcher
 meshes.push(meshGun(1).build(), meshPistol(1).build(), meshLauncher(1).build()); // 43-45 detailed first-person rifle, pistol, launcher
 meshes.push(meshSwarm().build(), meshSentinel().build(), meshHunter().build(), meshColossus().build(), meshRaider().build(), meshCorrupt().build(), meshEcoBot().build()); // 46-51 enemies by kind, 52 ECO
+meshes.push(meshMark().build()); // 53 bullet mark
 let nV = 0, nI = 0;
 for (const m of meshes) { m.v0 = nV; m.i0 = nI; nV += m.nv; nI += m.ib.length; }
 const allV = new Uint8Array(nV * 16), allI = new Uint32Array(nI);
@@ -312,6 +313,7 @@ const nSolid = Wd.solids.data.length / 12;
 const solidData = new Float32Array((nSolid + 1) * 12); solidData.set(Wd.solids.data); solidData.set([0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 1, 0], nSolid * 12);
 const ibSolids = buf(solidData, BU.VERTEX);
 const ibChunk = Wd.chunks.map((c) => buf(c.data, BU.VERTEX)), ibProp = Wd.props.map((c) => buf(c.data, BU.VERTEX));
+const COL = buildCols(meshes, Wd); // rocks, trunks and the other solid props, for the walk and the bullets (game.js)
 const ibBig = buf(new Uint8Array(Wd.big.buf), BU.VERTEX), ibBigF = buf(new Uint8Array(Wd.bigF.buf), BU.VERTEX), ibSmall = buf(new Uint8Array(Wd.small.buf), BU.VERTEX);
 const ibFish = buf(Wd.fish, BU.VERTEX), ibManta = buf(Wd.mantas, BU.VERTEX), ibBubbles = buf(Wd.bubbles, BU.VERTEX), ibSnowB = buf(Wd.snow, BU.VERTEX);
 const ibGl = buf(Wd.glints, BU.VERTEX), nGl = Wd.glints.length / 8;

@@ -1108,3 +1108,55 @@ function meshSea() {
 function meshRack() { const m = new Mesh(); m.sweep([[0, 0, 0], [0, 2.1, 0]], 0.62, 0.9, () => [0, 0, 1]); for (let k = 0; k < 7; k++) m.sweep([[0, 0.25 + k * 0.26, 0.42], [0, 0.4 + k * 0.26, 0.42]], 0.54, 0.06, () => [0, 0, 1]); return m; }
 function meshFlash() { return icosphere(1, (x, y, z) => [x * 0.55, y * 0.55, z * 1.7 + 0.6]); }
 function meshTracer() { const m = new Mesh(); m.tube([[0, 0, -0.5], [0, 0, 0.5]], 0.0055, 4, false, () => 1); return m; }
+
+// a bullet mark: a dark pit with a ragged ring of pale, chipped dust around it (unit radius, facing +Y; aux 0 = pit, 1 = rim)
+function meshMark() {
+  rseed(77);
+  const m = new Mesh(), N = 11, c = m.v(0, -0.06, 0, 0), a = [], b = [];
+  for (let k = 0; k < N; k++) { const t = k / N * TAU, r = rr(0.24, 0.36); a.push(m.v(cos(t) * r, -0.01, sin(t) * r, 0.12)); }
+  for (let k = 0; k < N; k++) { const t = (k + 0.5) / N * TAU, r = rr(0.7, 1.15); b.push(m.v(cos(t) * r, 0, sin(t) * r, 1)); }
+  for (let k = 0; k < N; k++) { const k2 = (k + 1) % N; m.tri(c, a[k2], a[k]); m.tri(a[k], a[k2], b[k]); m.tri(b[k], a[k2], b[k2]); }
+  return m;
+}
+
+// ---------------------------------------------------------------- the solid props as colliders
+// The instanced rocks, trunks, saguaros, beach obstacles and racks are not part of the rock density, so the walk and
+// the bullets test them on the CPU: a 4 m grid over the map lists the props near each cell; a bullet meets their real
+// triangles (only for the few props whose bounding sphere it crosses), the body a sphere or a capsule around their core.
+const CGW = 4, CGN = 96, CGO = -192, CST = 22;
+function buildCols(meshes, Wd) {
+  const geo = {}, out = [];
+  const shape = (id) => geo[id] ||= (() => {
+    const M = meshes[id], f = new Float32Array(M.vb), n = M.nv, P = new Float32Array(n * 3), lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
+    for (let k = 0; k < n; k++) for (let j = 0; j < 3; j++) { const v = P[k * 3 + j] = f[k * 4 + j]; lo[j] = min(lo[j], v); hi[j] = max(hi[j], v); }
+    const c = [0, 1, 2].map((j) => (lo[j] + hi[j]) / 2); let r = 0;
+    for (let k = 0; k < n; k++) r = max(r, hypot(P[k * 3] - c[0], P[k * 3 + 1] - c[1], P[k * 3 + 2] - c[2]));
+    // the body's core: rocks a sphere; trunks and saguaros their main column; anything else a capsule along its longest side
+    let A, B, R;
+    if (id < 4 || (id > 16 && id < 20)) { A = B = [0, 0, 0]; R = 0.72; }
+    else if (id === 29) { A = [0, 0, 0]; B = [0.035, 1, 0]; R = 0.032; }
+    else if (DESERT) { A = [0, 0, 0]; B = [0, 1, 0]; R = 0.055; }
+    else {
+      const e = [0, 1, 2].map((j) => (hi[j] - lo[j]) / 2), ax = e.indexOf(max(...e)), o = [0, 1, 2].filter((j) => j !== ax);
+      R = (e[o[0]] + e[o[1]]) / 2; const h = max(0, e[ax] - R); A = [...c]; B = [...c]; A[ax] -= h; B[ax] += h;
+    }
+    return { P, I: M.ib, c, r, A, B, R };
+  })();
+  const add = (id, d, i) => {
+    const s = d[i + 3], q = [d[i + 4], d[i + 5], d[i + 6], d[i + 7]], G = shape(id), bc = qVec(q, G.c), a = qVec(q, G.A), b = qVec(q, G.B);
+    const x = d[i], y = d[i + 1], z = d[i + 2], r = id < 4 && s < 0.45 ? 0 : id === 29 ? clamp(G.R * s, 0.12, 0.45) : G.R * s;
+    out.push(x, y, z, s, q[0], q[1], q[2], q[3], id, x + bc[0] * s, y + bc[1] * s, z + bc[2] * s, G.r * s, x + a[0] * s, y + a[1] * s, z + a[2] * s, x + b[0] * s, y + b[1] * s, z + b[2] * s, r, d[i + 11], d[i + 9]);
+  };
+  for (const m of [0, 1, 2, 3, 26, 27, 28, 29]) { const [s0, n] = Wd.solids.ranges[m]; for (let k = 0; k < n; k++) add(m, Wd.solids.data, (s0 + k) * 12); }
+  for (let c = 3; c < 6; c++) { const C = Wd.chunks[c]; for (let k = 0; k < C.n; k++) add(14 + c, C.data, k * 12); }
+  const D = new Float32Array(out), n = D.length / CST, cnt = new Uint32Array(CGN * CGN + 1);
+  const span = (j, f) => {
+    const o = j * CST, e = D[o + 12] + 0.6, x0 = max(0, floor((D[o + 9] - e - CGO) / CGW)), x1 = min(CGN - 1, floor((D[o + 9] + e - CGO) / CGW)), z0 = max(0, floor((D[o + 11] - e - CGO) / CGW)), z1 = min(CGN - 1, floor((D[o + 11] + e - CGO) / CGW));
+    for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) f(x + z * CGN);
+  };
+  for (let j = 0; j < n; j++) span(j, (c) => cnt[c + 1]++);
+  for (let c = 0; c < CGN * CGN; c++) cnt[c + 1] += cnt[c];
+  const items = new Uint32Array(cnt[CGN * CGN]), fill = cnt.slice(0, CGN * CGN);
+  for (let j = 0; j < n; j++) span(j, (c) => { items[fill[c]++] = j; });
+  return { D, n, start: cnt, items, geo, stamp: new Uint32Array(n) };
+}
