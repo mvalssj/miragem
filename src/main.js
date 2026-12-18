@@ -758,6 +758,24 @@ if (TC) {
   }, 200);
 }
 
+// ---------------------------------------------------------------- full screen
+// Any real click or tap puts the page in full screen (again after Esc); the click still does its own job.
+// Phones also ask for landscape; where that is refused the CSS rotation still applies.
+const telaCheia = () => {
+  const d = document, el = d.documentElement;
+  const lock = () => { if (mob) screen.orientation?.lock?.('landscape')?.catch?.(() => 0); };
+  if (d.fullscreenElement || d.webkitFullscreenElement) { lock(); return; }
+  const rq = el.requestFullscreen || el.webkitRequestFullscreen; if (!rq) return;
+  try { const p = rq.call(el); if (p && p.then) p.then(lock).catch(() => 0); else lock(); } catch { /* not offered here */ }
+};
+addEventListener('click', (e) => {
+  if (!e.isTrusted || (!mob && e.detail === 0)) return;                    // on PC, Enter/Space "clicks" don't count
+  const t = e.target.closest ? e.target : e.target.parentElement;
+  if (t?.closest('a[href]')) return;                                       // leaving the page (Google sign-in)
+  if (mob && t?.closest('input, select, textarea, #au')) return;           // phones: not while typing or choosing how to enter
+  telaCheia();
+}, { capture: true });
+
 // ---------------------------------------------------------------- menu
 // The scene keeps rendering (blurred by CSS) behind the menu. Esc, losing the mouse or the corner button open it.
 let menu = true;
@@ -772,8 +790,7 @@ const ui = (m) => {
 const go = () => {
   sound(); ui(false); bDive.textContent = 'Continuar';
   if (!ws) { const n = $('nm').value.trim(); keep('miragemName', n); joinGame(n); }
-  // phones: go fullscreen and ask for landscape; where that is refused the CSS rotation still applies
-  if (mob) document.documentElement.requestFullscreen?.()?.then(() => screen.orientation.lock('landscape')).catch(() => 0);
+  if (mob) telaCheia();
   if (!mob) capture();
 };
 bDive.onclick = go; $('o').onclick = () => ui(true);
