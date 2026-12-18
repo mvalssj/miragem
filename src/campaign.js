@@ -307,7 +307,7 @@ function qBasis(o, f, u) {
 // my ECO's motion state
 const EB = { t: 0, next: 4, side: 1, hop: -9, scan: -9, glance: -9, sx: 0, sy: 0, p: [0, 0, 0], v: [0, 0, 0], l: [0, 0, -1], cx: 0, cy: 0, cz: 0 };
 // one model per enemy kind, packed per kind from CB + NEN * 6 so each draw covers only the enemies of its kind
-const VILM = [meshes[46], meshes[47], meshes[48], meshes[49], meshes[50], meshes[51]], VB = CB + NEN * 6, VN = [0, 0, 0, 0, 0, 0], ECOB = meshes[52];
+const VILM = [meshes[46], meshes[47], meshes[48], meshes[49], meshes[50], meshes[51]], VB = CB + NEN * 6, VN = [0, 0, 0, 0, 0, 0], ECOB = meshes[52], IARA = meshes[54];
 function campPut(t) {
   let j = 0; VN.fill(0);
   for (const e of EN.values()) {
@@ -395,11 +395,11 @@ function campPut(t) {
 }
 function campShadow(dr) {
   for (let k = 0; k < 6; k++) if (VN[k]) dr(VILM[k], VN[k], VB + NEN * k);
-  dr(AVA, NEN, CB + NEN); dr(GUNM, NEN, CB + NEN * 4); dr(LAUN, NEN, CB + NEN * 5); dr(ECOB, MAXP + 1, ER0);
+  dr(IARA, NEN, CB + NEN); dr(GUNM, NEN, CB + NEN * 4); dr(LAUN, NEN, CB + NEN * 5); dr(ECOB, MAXP + 1, ER0);
 }
 function campDraw(dr) {
   for (let k = 0; k < 6; k++) if (VN[k]) dr(VILM[k], VN[k], VB + NEN * k);
-  dr(AVA, NEN, CB + NEN); dr(BALL, NEN, CB + NEN * 3); dr(GUNM, NEN, CB + NEN * 4); dr(LAUN, NEN, CB + NEN * 5);
+  dr(IARA, NEN, CB + NEN); dr(BALL, NEN, CB + NEN * 3); dr(GUNM, NEN, CB + NEN * 4); dr(LAUN, NEN, CB + NEN * 5);
   dr(BALL, NND * 2, ND0); dr(TRC, NND, ND0 + NND * 2); dr(TRC, NBO, BO0); dr(BALL, MAXP + 2, EC0); dr(BALL, NDR, DR0); dr(ECOB, MAXP + 1, ER0);
 }
 

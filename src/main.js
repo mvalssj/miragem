@@ -303,6 +303,7 @@ meshes.push(...[0, 1, 2].map((w) => meshArms(w).build())); // 40-42 first-person
 meshes.push(meshGun(1).build(), meshPistol(1).build(), meshLauncher(1).build()); // 43-45 detailed first-person rifle, pistol, launcher
 meshes.push(meshSwarm().build(), meshSentinel().build(), meshHunter().build(), meshColossus().build(), meshRaider().build(), meshCorrupt().build(), meshEcoBot().build()); // 46-51 enemies by kind, 52 ECO
 meshes.push(meshMark().build()); // 53 bullet mark
+meshes.push(meshIara().build()); // 54 Iara Voss
 let nV = 0, nI = 0;
 for (const m of meshes) { m.v0 = nV; m.i0 = nI; nV += m.nv; nI += m.ib.length; }
 const allV = new Uint8Array(nV * 16), allI = new Uint32Array(nI);

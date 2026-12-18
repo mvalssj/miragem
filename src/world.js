@@ -732,12 +732,118 @@ function meshGun(hi) {
 }
 // a desert traveller: hooded robe, head wrap, arms forward holding the rifle; feet at the origin, facing +z.
 // aux 1 = robe, 0.5 = head wrap, 0.2 = face shadow / eye slit
+// travellers (other players and Iara Voss), material 8. Aux bands: .95 dyed cloth (player colour), .83 skin, .7 linen,
+// .53 leather, .35 scavenged metal, .18 canvas, .04 rubber and lenses. Feet at 0, +z forward; the hands sit where the
+// held weapon is drawn (right .1 1.24 .36, left -.03 1.27 .55).
+const TCL = 0.95, TSK = 0.83, TLN = 0.7, TLE = 0.53, TME = 0.35, TCV = 0.18, TDK = 0.04;
+const thash = (i) => { const s = sin(i * 12.9898 + 7.3) * 43758.5453; return s - floor(s); };
+// cloth hanging in rings [y, rx, rz, cz, open]: open is the half-angle of the gap at the front; the last ring is ragged
+function drape(m, R, n = 22, seed = 0) {
+  const o = m.p.length / 3, L = R.length - 1;
+  R.forEach(([y, rx, rz, cz, op], k) => {
+    for (let j = 0; j <= n; j++) {
+      const a = op + (TAU - 2 * op) * j / n, rag = k === L ? (thash(j + seed) - 0.5) * 0.09 + (j % 3 === 1 ? -0.03 : 0) : 0;
+      const fold = 1 + 0.045 * sin(a * 7 + k) * min(1, k / 2);
+      m.v(sin(a) * rx * fold, y + rag, cz + cos(a) * rz * fold);
+    }
+  });
+  for (let k = 0; k < L; k++) for (let j = 0; j < n; j++) { const p0 = o + k * (n + 1) + j; m.quad(p0, p0 + 1, p0 + n + 2, p0 + n + 1); }
+}
+function legsBoots(m, kneePad) {
+  part(m, TCV, () => { for (const sx of [-1, 1]) m.tube([[sx * 0.1, 0.96, 0], [sx * 0.112, 0.74, 0.02], [sx * 0.114, 0.52, 0.035], [sx * 0.11, 0.3, 0.005], [sx * 0.108, 0.13, -0.005]], (k) => [0.092, 0.084, 0.07, 0.064, 0.058][k] * (1 + 0.06 * sin(k * 2.3 + sx)), 10, false); });
+  part(m, TLE, () => { for (const sx of [-1, 1]) {
+    m.blob([sx * 0.11, 0.08, 0.035], [0.066, 0, 0], [0, 0.085, 0], [0, 0, 0.13], 0.6);                   // boot
+    m.tube([[sx * 0.108, 0.13, -0.005], [sx * 0.108, 0.2, 0]], 0.066, 10, false);                          // boot shaft
+    if (kneePad) m.blob([sx * 0.114, 0.52, 0.09], [0.058, 0, 0], [0, 0.06, 0], [0, 0, 0.03], 0.6);      // knee pad
+  } });
+  part(m, TDK, () => { for (const sx of [-1, 1]) m.blob([sx * 0.11, 0.014, 0.04], [0.07, 0, 0], [0, 0.016, 0], [0, 0, 0.138], 0.5); }); // soles
+}
+// the player: a hooded dust cloak over linen and canvas, a shemagh wrap with goggles and a respirator, a pack with a
+// bedroll, belt pouches, a bandolier and one scavenged shoulder plate
 function meshNomad() {
-  const m = new Mesh(), Y = [0, 0.3, 0.75, 1.15, 1.38, 1.46, 1.52, 1.6, 1.68, 1.76, 1.84, 1.9], Rr = [0.38, 0.33, 0.27, 0.26, 0.23, 0.12, 0.1, 0.135, 0.145, 0.14, 0.11, 0.03];
-  m.tube(Y.map((y) => [0, y, 0]), (k) => Rr[k], 12, true, (k) => (k <= 4 ? 1 : k === 8 ? 0.2 : 0.5));
-  m.tube([[0.23, 1.36, 0], [0.22, 1.18, 0.16], [0.1, 1.24, 0.36]], (k) => 0.075 - k * 0.008, 7, true, () => 1); // right arm
-  m.tube([[-0.23, 1.36, 0], [-0.17, 1.2, 0.24], [-0.03, 1.27, 0.55]], (k) => 0.075 - k * 0.008, 7, true, () => 1); // left arm
-  m.tube([[0, 1.62, -0.1], [0, 1.4, -0.3], [0.02, 1.05, -0.33]], (k) => 0.09 - k * 0.025, 6, true, () => 0.5); // trailing scarf
+  const m = new Mesh();
+  legsBoots(m, true);
+  part(m, TLN, () => {
+    m.tube([[0, 0.92, 0], [0, 1.12, 0.005], [0, 1.32, 0.012], [0, 1.47, 0]], (k) => [0.165, 0.16, 0.185, 0.17][k], 12, false); // shirt
+    m.blob([0, 1.67, 0.0], [0.108, 0, 0], [0, 0.125, 0], [0, 0, 0.118], 0.9);                                 // shemagh round the head
+    m.tube([[-0.11, 1.56, 0.06], [0, 1.53, 0.12], [0.11, 1.56, 0.06]], 0.045, 8, false);                       // wrap folds under the chin
+    m.tube([[0.06, 1.55, -0.1], [0.09, 1.4, -0.17], [0.1, 1.2, -0.2], [0.09, 1.05, -0.19]], (k) => [0.05, 0.045, 0.035, 0.02][k], 6, true); // tail of the wrap
+    for (const [sh, el, hd] of [[[0.2, 1.4, 0], [0.22, 1.18, 0.16], [0.1, 1.24, 0.36]], [[-0.2, 1.4, 0], [-0.17, 1.2, 0.24], [-0.03, 1.27, 0.55]]])
+      m.tube([sh, lp3(sh, el, 0.5), el, lp3(el, hd, 0.55)], (k) => [0.07, 0.066, 0.06, 0.052][k], 9, false);          // sleeves
+    m.tube([[-0.2, 1.46, -0.24], [0.2, 1.46, -0.24]], 0.062, 10, true);                                          // bedroll
+  });
+  part(m, TCL, () => {
+    drape(m, [[1.5, 0.15, 0.12, 0, 0], [1.43, 0.25, 0.17, 0, 0], [1.3, 0.285, 0.2, 0, 0.15], [1.1, 0.285, 0.215, 0, 0.45], [0.88, 0.3, 0.23, -0.01, 0.62], [0.66, 0.32, 0.24, -0.02, 0.72]], 24, 3); // cloak
+    ring(m, [0, 1.52, -0.03], [1, 0, 0], [0, 0.25, 0.97], 0.13, 0.055, 16, 8);                                  // hood pushed back
+    m.blob([0, 1.6, -0.12], [0.1, 0, 0], [0, 0.08, 0], [0, 0, 0.06], 0.8);
+  });
+  part(m, TLE, () => {
+    ring(m, [0, 0.96, 0.005], [1, 0, 0], [0, 0, 1.08], 0.172, 0.022, 20, 6);                                   // belt
+    for (const x of [-0.12, 0.12]) m.blob([x, 0.92, 0.16], [0.05, 0, 0], [0, 0.055, 0], [0, 0, 0.035], 0.5);  // pouches
+    m.blob([0.19, 0.9, 0.0], [0.035, 0, 0], [0, 0.07, 0], [0, 0, 0.06], 0.5);
+    m.tube([[0.2, 1.43, 0.08], [0.1, 1.33, 0.235], [-0.08, 1.12, 0.245], [-0.2, 0.98, 0.14]], 0.022, 6, false);  // bandolier over the cloak
+    for (let k = 0; k < 5; k++) { const p = lp3([0.13, 1.37, 0.24], [-0.12, 1.07, 0.25], k / 4); m.blob([p[0], p[1], p[2] + 0.015], [0.014, 0, 0], [0, 0.022, 0], [0, 0, 0.012], 0.6, 8, 5); }
+    for (const [sh, el, hd] of [[[0.2, 1.4, 0], [0.22, 1.18, 0.16], [0.1, 1.24, 0.36]], [[-0.2, 1.4, 0], [-0.17, 1.2, 0.24], [-0.03, 1.27, 0.55]]]) {
+      m.tube([lp3(el, hd, 0.5), lp3(el, hd, 0.88)], 0.058, 9, false);                                           // bracer
+      m.blob(hd, [0.045, 0, 0], [0, 0.04, 0], [0, 0, 0.05], 0.75);                                              // glove
+    }
+    for (const sx of [-1, 1]) m.tube([[sx * 0.1, 1.44, 0.1], [sx * 0.15, 1.3, -0.1], [sx * 0.14, 1.12, -0.17]], 0.018, 6, false); // pack straps
+  });
+  part(m, TCV, () => {
+    m.blob([0, 1.2, -0.26], [0.16, 0, 0], [0, 0.2, 0], [0, 0, 0.1], 0.45);                                    // pack
+    m.blob([0, 1.08, -0.35], [0.11, 0, 0], [0, 0.07, 0], [0, 0, 0.04], 0.5);                                   // pack pocket
+  });
+  part(m, TME, () => {
+    m.blob([-0.24, 1.43, 0.0], [0.1, 0, 0], [0, 0.045, 0], [0, 0, 0.12], 0.45);                                // shoulder plate
+    m.tube([[0.2, 0.98, -0.16], [0.2, 1.14, -0.16]], 0.045, 10, true);                                         // canteen
+    for (const sx of [-1, 1]) m.tube([[sx * 0.045, 1.7, 0.09], [sx * 0.045, 1.7, 0.125]], 0.032, 10, false); // goggle frames
+    for (const sx of [-1, 1]) m.tube([[sx * 0.05, 1.59, 0.12], [sx * 0.085, 1.57, 0.15]], 0.022, 8, true);  // respirator filters
+  });
+  part(m, TDK, () => {
+    for (const sx of [-1, 1]) m.blob([sx * 0.045, 1.7, 0.125], [0.029, 0, 0], [0, 0.029, 0], [0, 0, 0.008], 1, 10, 4); // lenses
+    m.tube([[-0.1, 1.7, 0.04], [0, 1.715, 0.105], [0.1, 1.7, 0.04]], 0.012, 5, false);                          // goggle strap
+    m.blob([0, 1.6, 0.105], [0.055, 0, 0], [0, 0.045, 0], [0, 0, 0.045], 0.7);                                // respirator
+  });
+  return m;
+}
+// Iara Voss, commander of the Desligadores: a long worn leather greatcoat over plate armour, a red sash and armband
+// (her colour comes from the seed), cropped dark hair, a headset, a gas mask hanging at her chest, arms loose at her sides
+function meshIara() {
+  const m = new Mesh();
+  legsBoots(m, false);
+  part(m, TLE, () => {
+    drape(m, [[1.5, 0.16, 0.12, 0, 0], [1.42, 0.245, 0.16, 0, 0.12], [1.28, 0.23, 0.17, 0, 0.3], [1.05, 0.21, 0.16, 0, 0.42], [0.8, 0.26, 0.2, -0.01, 0.55], [0.5, 0.3, 0.23, -0.02, 0.62], [0.32, 0.32, 0.25, -0.03, 0.66]], 26, 11); // greatcoat
+    ring(m, [0, 1.5, -0.005], [1, 0, 0], [0, 0.3, 0.95], 0.125, 0.04, 16, 8);                                  // turned-up collar
+    for (const sx of [-1, 1]) {
+      const sh = [sx * 0.21, 1.42, 0], el = [sx * 0.24, 1.15, -0.02], hd = [sx * 0.22, 0.92, 0.04];
+      m.tube([sh, lp3(sh, el, 0.5), el, lp3(el, hd, 0.5), lp3(el, hd, 0.85)], (k) => [0.075, 0.07, 0.064, 0.058, 0.062][k], 10, false); // coat sleeves
+      m.blob(hd, [0.038, 0, 0], [0, 0.05, 0], [0, 0, 0.04], 0.75);                                                // gloves
+    }
+    ring(m, [0, 1.0, 0.0], [1, 0, 0], [0, 0, 1.1], 0.165, 0.02, 20, 6);                                        // belt
+    m.blob([-0.18, 0.93, 0.05], [0.04, 0, 0], [0, 0.08, 0], [0, 0, 0.055], 0.5);                               // holster
+  });
+  part(m, TCV, () => m.tube([[0, 0.92, 0], [0, 1.12, 0.005], [0, 1.32, 0.01], [0, 1.47, 0]], (k) => [0.15, 0.145, 0.165, 0.155][k], 12, false)); // fatigues
+  part(m, TME, () => {
+    m.blob([0, 1.27, 0.075], [0.16, 0, 0], [0, 0.17, 0], [0, 0, 0.07], 0.4);                                 // chest plate
+    for (const sx of [-1, 1]) m.blob([sx * 0.25, 1.43, 0], [0.09, 0, 0], [0, 0.05, 0], [0, 0, 0.11], 0.45);  // pauldrons
+    m.tube([[0.1, 1.72, 0.0], [0.115, 1.7, 0.05], [0.09, 1.66, 0.11]], 0.008, 5, false);                        // headset boom
+    m.tube([[0.112, 1.7, -0.005], [0.122, 1.7, -0.005]], 0.035, 10, true);                                      // earpiece
+    m.tube([[-0.03, 1.14, 0.155], [0.03, 1.14, 0.155]], 0.03, 8, true);                                         // mask filter
+  });
+  part(m, TCL, () => {
+    m.tube([[0.2, 1.42, 0.1], [0.05, 1.25, 0.15], [-0.12, 1.06, 0.13], [-0.19, 0.95, 0.06]], (k) => [0.035, 0.045, 0.045, 0.035][k], 8, false); // sash
+    for (const sx of [-1, 1]) if (sx < 0) m.tube([[sx * 0.245, 1.3, -0.015], [sx * 0.25, 1.22, -0.02]], 0.078, 10, false); // armband
+  });
+  part(m, TSK, () => {
+    m.tube([[0, 1.5, 0], [0, 1.58, 0.01]], 0.055, 10, false);                                                  // neck
+    m.blob([0, 1.665, 0.01], [0.092, 0, 0], [0, 0.118, 0], [0, 0, 0.105], 0.95);                               // head
+    m.blob([0, 1.64, 0.1], [0.02, 0, 0], [0, 0.03, 0], [0, 0, 0.02], 0.9, 8, 5);                                // nose
+  });
+  part(m, TDK, () => {
+    m.blob([0, 1.705, -0.01], [0.097, 0, 0], [0, 0.09, 0], [0, 0, 0.105], 0.9);                                // cropped hair
+    m.blob([0, 1.17, 0.14], [0.06, 0, 0], [0, 0.05, 0], [0, 0, 0.035], 0.7);                                   // gas mask at the chest
+    for (const sx of [-1, 1]) m.blob([sx * 0.038, 1.68, 0.098], [0.016, 0, 0], [0, 0.007, 0], [0, 0, 0.006], 1, 8, 4); // eyes
+  });
   return m;
 }
 // pistol: steel slide on a sand-coloured frame; muzzle near z 0.16, y 0.06
@@ -1034,6 +1140,16 @@ function meshRaider() {
     m.blob([0, 1.6, 0.115], [0.06, 0, 0], [0, 0.045, 0], [0, 0, 0.05], 0.7);                           // respirator
     for (const sx of [-1, 1]) m.tube([[sx * 0.05, 1.6, 0.13], [sx * 0.07, 1.57, 0.15]], 0.02, 8, true); // filters
     m.blob([0.1, 1.24, 0.36], [0.04, 0, 0], [0, 0.04, 0], [0, 0, 0.04]); m.blob([-0.03, 1.27, 0.55], [0.04, 0, 0], [0, 0.04, 0], [0, 0, 0.04]); // gloves
+  });
+  part(m, CLO, () => {
+    ring(m, [0, 1.52, 0.0], [1, 0, 0], [0, 0.2, 0.98], 0.105, 0.045, 16, 8);                                // scarf round the neck
+    m.tube([[-0.06, 1.5, -0.09], [-0.1, 1.36, -0.15], [-0.11, 1.2, -0.17]], (k) => [0.045, 0.04, 0.02][k], 6, true); // its loose end
+    for (const sx of [-1, 1]) m.tube([[sx * 0.1, 0.9, 0.0], [sx * 0.105, 0.82, 0.02]], 0.1, 10, false);      // rolled trouser tops under the belt
+  });
+  part(m, MEC, () => {
+    m.tube([[0.22, 1.44, 0.04], [0.08, 1.3, 0.175], [-0.1, 1.08, 0.16], [-0.19, 0.96, 0.06]], 0.02, 6, false); // bandolier
+    for (let k = 0; k < 4; k++) { const p = lp3([0.14, 1.37, 0.175], [-0.08, 1.11, 0.175], k / 3); m.blob([p[0], p[1], p[2] + 0.015], [0.013, 0, 0], [0, 0.02, 0], [0, 0, 0.011], 0.6, 8, 5); }
+    m.tube([[0.12, 1.66, 0.13], [0.135, 1.62, 0.17]], 0.012, 6, true);                                       // radio antenna stub on the helmet
   });
   part(m, GLO, () => m.blob([0, 1.67, 0.12], [0.1, 0, 0], [0, 0.026, 0], [0, 0, 0.05], 0.5));        // visor
   return m;
