@@ -72,12 +72,12 @@ h1 { margin: 0; font-size: 1em; line-height: 0; }
 .e #p { visibility: hidden; }
 .e #s { font-size: 1.1em; letter-spacing: .02em; text-transform: none; color: var(--tx); }
 #g { display: grid; justify-items: start; gap: .15em; }
-#nm {
+#nm, #gn {
   width: 16em; margin-bottom: .9em; padding: .35em 0; border: 0; border-bottom: 1px solid #ffffff30; background: none; color: var(--tx);
   font: 400 1em var(--f); letter-spacing: .12em; outline: none;
 }
-#nm::placeholder { color: var(--dim); }
-#nm:focus { border-color: var(--a); }
+#nm::placeholder, #gn::placeholder { color: var(--dim); }
+#nm:focus, #gn:focus { border-color: var(--a); }
 /* ---------------------------------------------------------------- start screen: three words; the details live in Opções */
 #mn { display: grid; justify-items: start; gap: .1em; }
 #mn button { position: relative; font-size: 1.55em; font-weight: 600; letter-spacing: .16em; padding: .18em 0; color: #efe4cfd0; }
@@ -86,6 +86,23 @@ h1 { margin: 0; font-size: 1em; line-height: 0; }
 #mn button:hover::before, #mn button:focus-visible::before { transform: rotate(45deg) scale(1); }
 #mn button:focus-visible { outline: none; }
 #op, #cd { display: none; }
+/* entrada: conta Google ou convidado com nome; some quando o jogador já escolheu */
+#au { display: none; }
+#st.au #au { display: grid; justify-items: start; gap: .55em; animation: mfi .25s; }
+#st.au #mn, #st.au #ac, #g.o #ac, #g.c #ac { display: none; }
+#ag { gap: .75em; padding: .6em 1.2em; font-size: 1.1em; letter-spacing: .12em; border: 1px solid #ffb43c66; background: #0b0a09a0; box-shadow: inset 0 0 1.2em #ffb43c14; }
+#ag:hover, #ag:focus-visible { border-color: var(--a); outline: none; }
+#ag .gi { width: 1.25em; height: 1.25em; padding: .15em; border-radius: 2px; background: #fff; }
+.an, #ae { max-width: 26em; font-size: .8em; color: var(--dim); }
+#ae { color: var(--a); min-height: 1.2em; }
+#ao { display: flex; align-items: center; gap: .8em; width: 22em; max-width: 100%; color: var(--dim); font-size: .75em; letter-spacing: .3em; text-transform: uppercase; }
+#ao::before, #ao::after { content: ''; flex: 1; height: 1px; background: var(--edge); }
+#gr { display: flex; flex-wrap: wrap; align-items: baseline; gap: 1em; }
+#gr #gn { width: 11em; margin: 0; }
+#gb { color: #efe4cfd0; }
+#ac { margin-top: 1.4em; font-size: .78em; letter-spacing: .12em; color: var(--dim); }
+#ac b { color: var(--tx); font-weight: 600; }
+#ac button, #ac a { padding: 0 .2em; font-size: 1em; letter-spacing: .12em; color: var(--a); }
 #g.o #mn, #g.c #mn { display: none; }
 #g.o #op, #g.c #cd { display: grid; justify-items: start; gap: .2em; animation: mfi .25s; }
 @keyframes mfi { from { opacity: 0; transform: translateX(-.6em); } }
@@ -353,11 +370,19 @@ h1 { margin: 0; font-size: 1em; line-height: 0; }
     <div id=st>
     <div id=l><div id=p><i id=b></i></div><p id=s>Atravessando o deserto…</p><p id=w hidden>Use o Google Chrome para a melhor experiência</p></div>
     <div id=g>
+      <div id=au>
+        <a id=ag href=/auth/google><svg class=gi viewBox="0 0 24 24" aria-hidden=true><path fill=#4285F4 d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z"/><path fill=#34A853 d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09C3.26 21.3 7.31 24 12 24z"/><path fill=#FBBC05 d="M5.27 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.98-3.09z"/><path fill=#EA4335 d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z"/></svg>Entrar com Google</a>
+        <p class=an>Primeira vez? A conta é criada na hora e guarda o seu nome.</p>
+        <p id=ao><span>ou</span></p>
+        <p id=gr><input id=gn maxlength=16 placeholder="Seu nome" autocomplete=off spellcheck=false aria-label="Nome do convidado"><button id=gb>Jogar como convidado</button></p>
+        <p id=ae role=alert></p>
+      </div>
       <nav id=mn>
         <button id=d>Novo jogo</button>
         <button id=mo>Opções</button>
         <button id=cr>Créditos</button>
       </nav>
+      <p id=ac hidden></p>
       <div id=op class=t0>
         <p id=ot><button data-t=0 class=on>Jogo</button><button data-t=1>Gráficos</button><button data-t=2>Controles</button></p>
         <div class=pn data-p=0>

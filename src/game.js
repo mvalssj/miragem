@@ -504,7 +504,7 @@ function joinGame(name) {
   ws.onmessage = (e) => {
     let m; try { m = JSON.parse(e.data); } catch { return; }
     switch (m.t) {
-      case 'welcome': if ((m.m ?? MAP) !== MAP || (m.mode ?? MODE) !== MODE) { location.reload(); return; } myId = m.id; online = true; walk = true; MXHP = m.mx || 100; for (const p of m.l) addPlayer(p[0], p[1]); respawn(m.s, m.p); feed(CAMP ? 'Você entrou na campanha' : 'Você entrou na partida'); break;
+      case 'welcome': if ((m.m ?? MAP) !== MAP || (m.mode ?? MODE) !== MODE) { location.reload(); return; } myId = m.id; if (m.name) myName = m.name; online = true; walk = true; MXHP = m.mx || 100; for (const p of m.l) addPlayer(p[0], p[1]); respawn(m.s, m.p); feed(CAMP ? 'Você entrou na campanha' : 'Você entrou na partida'); break;
       case 'full': netEl.textContent = `Servidor cheio (${m.n || 16} jogadores)`; break;
       case 'mx': MXHP = m.mx; hudText(); break;
       case 'join': addPlayer(m.id, m.name); feed(`<b>${esc(m.name)}</b> entrou`); break;
@@ -558,4 +558,50 @@ function joinGame(name) {
 function setMap(i) { if (online) send({ t: 'map', m: i }); else location.search = '?mapa=' + ['deserto', 'praia', 'abismo'][i]; }
 try { $('nm').value = localStorage.miragemName || ''; } catch {}
 $('nm').addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') bDive.click(); });
+
+// ---------------------------------------------------------------- account: Google or guest
+// With Google login on in the server, the first screen asks once: sign in with Google (the account keeps the name)
+// or play as a guest with a typed name. Without it (a LAN server) the menu is as before.
+let conta = null, gOn = false;
+const stEl = $('st'), acEl = $('ac'), aeEl = $('ae'), gnEl = $('gn'), nmEl = $('nm');
+const gate = (on) => { stEl.classList.toggle('au', on); setTimeout(() => (on ? (conta ? bDive : gnEl) : bDive).focus(), 60); };
+const acLine = () => {
+  if (!gOn) return;
+  acEl.hidden = false;
+  acEl.innerHTML = conta ? `Conta Google · <b>${esc(conta.nome)}</b> · <button id=as>Sair</button>`
+    : `Convidado · <b>${esc(nmEl.value.trim() || 'Viajante')}</b> · <a href=/auth/google>Entrar com Google</a> · <button id=at>Trocar</button>`;
+  const as = $('as'), at = $('at');
+  if (as) as.onclick = () => fetch('/auth/sair', { method: 'POST' }).finally(() => { keep('miragemGuest', ''); location.href = '/'; });
+  if (at) at.onclick = () => { if (ws) { keep('miragemGuest', ''); location.reload(); } else gate(true); };
+};
+try { gnEl.value = localStorage.miragemName || ''; } catch {}
+gnEl.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') $('gb').click(); });
+$('gb').onclick = () => {
+  const n = gnEl.value.trim();
+  if (!n) { aeEl.textContent = 'Digite um nome para jogar como convidado.'; gnEl.focus(); return; }
+  nmEl.value = n; keep('miragemName', n); keep('miragemGuest', '1'); aeEl.textContent = ''; acLine(); gate(false);
+};
+nmEl.addEventListener('input', () => { if (!conta) acLine(); nmEl.setCustomValidity(''); });
+// account players rename themselves in Opções: the server keeps the name (unique among accounts)
+nmEl.addEventListener('change', () => {
+  if (!conta) return;
+  const n = nmEl.value.trim();
+  fetch('/auth/nome', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ nome: n }) })
+    .then((r) => r.json().then((o) => [r.ok, o])).then(([ok, o]) => {
+      if (ok) { conta.nome = o.nome; nmEl.value = o.nome; acLine(); if (ws) feed('O novo nome vale a partir da próxima conexão'); }
+      else { nmEl.value = conta.nome; nmEl.setCustomValidity(o.erro || 'Não deu para mudar o nome'); nmEl.reportValidity(); }
+    }).catch(() => { nmEl.value = conta.nome; });
+});
+const lq = new URLSearchParams(location.search).get('login');
+if (lq) history.replaceState(null, '', location.pathname + location.search.replace(/[?&]login=[^&]*/, '').replace(/^&/, '?'));
+if (/^https?:$/.test(location.protocol)) fetch('/auth/me', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).then((a) => {
+  if (!a || !a.google) return;
+  gOn = true; conta = a.conta;
+  if (conta) nmEl.value = conta.nome;
+  let guest = ''; try { guest = localStorage.miragemGuest || ''; } catch {}
+  acLine();
+  if (ws || conta) return;
+  if (lq) aeEl.textContent = { erro: 'Não deu para entrar com o Google. Tente de novo ou jogue como convidado.', cancelado: 'Login com o Google cancelado.', indisponivel: 'Login com o Google indisponível agora.' }[lq] || '';
+  if (guest !== '1' || lq) gate(true);
+}).catch(() => 0);
 

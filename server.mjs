@@ -14,6 +14,7 @@ import selfsigned from 'selfsigned';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { makeCampaign, ROLES } from './campaign.mjs';
+import { makeAuth, cleanName } from './auth.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 // MODO=campanha npm start: the co-op story (up to 8 players); otherwise the arena (versus, up to 16)
@@ -27,6 +28,7 @@ const BOOMS = [{ r: 6, dmg: 150, rate: 900 }, { r: 7, dmg: 110, rate: 500 }];
 const WNAME = ['rifle', 'pistola', 'míssil', 'granada'];
 // everything printed also goes to server.log, with the time
 const log = (...a) => { const s = a.join(' '); console.log(s); try { appendFileSync(path.join(here, 'server.log'), new Date().toISOString().slice(11, 19) + ' ' + s.trim() + '\n'); } catch {} };
+const auth = makeAuth({ here, log });
 const PAGES = { '/': 'index.html', '/index.html': 'index.html', '/dev.html': 'dev.html' };
 
 // self-signed certificate for localhost and every local IPv4 address; made again when the addresses change
@@ -44,6 +46,7 @@ if (!existsSync(cCrt) || !existsSync(cKey) || !existsSync(cIps) || readFileSync(
 // PLAIN=1: plain http on this computer only (localhost is a secure page too), for testing
 const PLAIN = !!process.env.PLAIN, HOST = PLAIN ? '127.0.0.1' : '0.0.0.0';
 const handler = (req, res) => {
+  if (auth.handle(req, res)) return;
   if (req.url === '/mapa') { res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify({ m: MAPA, mode: MODE, ...camp.info() })); return; }
   const vo = /^\/vo\/([0-9a-f]{8})\.ogg$/.exec(req.url.split('?')[0]), vf = vo && path.join(here, 'vo', vo[1] + '.ogg');
   if (vf && existsSync(vf)) { res.writeHead(200, { 'content-type': 'audio/ogg', 'cache-control': 'public, max-age=604800' }); res.end(readFileSync(vf)); return; }
@@ -107,7 +110,8 @@ if (MODE) MAPA = camp.mapFor();
 wss.on('connection', (ws, req) => {
   if (players.size >= maxP()) { send(ws, { t: 'full', n: maxP() }); ws.close(); return; }
   ws.isAlive = true; ws.on('pong', () => { ws.isAlive = true; });
-  const p = { id: nextId++, ws, name: 'Viajante', ready: false, pos: [0, -40, 0], yaw: 0, pitch: 0, hp: 100, alive: false, k: 0, d: 0, lastHit: 0, lastBoom: [0, 0], w: 0, pj: [], role: 0, mx: 100, u: 0 };
+  const acc = auth.user(req);
+  const p = { id: nextId++, ws, name: 'Viajante', acc: acc && acc.sub, ready: false, pos: [0, -40, 0], yaw: 0, pitch: 0, hp: 100, alive: false, k: 0, d: 0, lastHit: 0, lastBoom: [0, 0], w: 0, pj: [], role: 0, mx: 100, u: 0 };
   players.set(p.id, p);
   ws.on('message', (data) => {
     let m; try { m = JSON.parse(data); } catch { return; }
@@ -121,14 +125,16 @@ wss.on('connection', (ws, req) => {
     }
     if (m.t === 'chap' && MODE) { camp.select(m.n); log(`Capítulo escolhido por ${p.name}: ${(m.n | 0) + 1}`); return; }
     if (m.t === 'hello' && !p.ready) {
-      p.name = String(m.name || '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 16) || `Viajante ${p.id}`;
+      // conta Google: o nome dela; convidado: o nome digitado, que não pode ser o de uma conta
+      if (acc) p.name = acc.nome;
+      else { p.name = cleanName(m.name) || `Viajante ${p.id}`; if (auth.taken(p.name)) p.name = cleanName(p.name.slice(0, 15)) + '*'; }
       p.role = [0, 1, 2, 3].includes(m.role) ? m.role : 0; p.mx = MODE && p.role === 1 ? 150 : 100;
       p.ready = true; p.alive = true; p.hp = p.mx;
       const at = MODE ? camp.spawnFor(p) : { s: spawnAt(p) };
-      send(ws, { t: 'welcome', id: p.id, ...at, mx: p.mx, m: MAPA, mode: MODE, l: [...players.values()].filter((o) => o !== p && o.ready).map((o) => [o.id, o.name]) });
+      send(ws, { t: 'welcome', id: p.id, name: p.name, conta: acc ? 1 : 0, ...at, mx: p.mx, m: MAPA, mode: MODE, l: [...players.values()].filter((o) => o !== p && o.ready).map((o) => [o.id, o.name]) });
       if (MODE) camp.welcome(p);
       all({ t: 'join', id: p.id, name: p.name }, p);
-      log(`+ ${p.name} entrou (${req.socket.remoteAddress})${MODE ? ' como ' + ROLES[p.role] : ''} · ${players.size} jogador(es)`);
+      log(`+ ${p.name} entrou ${acc ? '[Google]' : '[convidado]'} (${req.socket.remoteAddress})${MODE ? ' como ' + ROLES[p.role] : ''} · ${players.size} jogador(es)`);
     } else if (!p.ready) return;
     else if (m.t === 's' && vec(m.p) && fin(m.y) && fin(m.pi)) {
       p.pos = m.p; p.yaw = m.y; p.pitch = m.pi; p.w = m.w === 1 || m.w === 2 ? m.w : 0; p.u = m.u ? 1 : 0; p.ad = m.a ? 1 : 0;
