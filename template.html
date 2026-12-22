@@ -265,6 +265,17 @@ h1 { margin: 0; font-size: 1em; line-height: 0; }
 #fade { position: fixed; inset: 0; z-index: 6; background: #000; opacity: 0; pointer-events: none; transition: opacity .8s; }
 #fade.on { opacity: 1; }
 #fade.in { animation: fin 1.6s ease-out; }
+/* opening video: full screen over everything; ends on the menu's own logo, then fades into play */
+#iv { position: fixed; inset: 0; z-index: 20; display: none; background: #000; opacity: 1; transition: opacity 1.6s ease; }
+#iv.on { display: block; }
+#iv.out { opacity: 0; pointer-events: none; }
+#ivv { width: 100%; height: 100%; object-fit: cover; }
+#ivl { position: absolute; inset: 0; display: grid; place-items: center; opacity: 0; transform: scale(1.04); pointer-events: none; transition: opacity 2.2s ease, transform 5s ease-out; background: radial-gradient(ellipse 58% 42% at center, #0b0a09b0 0, #0b0a0960 45%, #0b0a0900 100%); }
+#iv.lg #ivl { opacity: 1; transform: none; }
+#ivl #hd { margin: 0; font-size: clamp(13px, 2.1vw, 30px); }
+#ivs { position: absolute; right: 2.2em; bottom: 1.8em; color: #fff9; font-size: .85em; }
+#ivs small { margin-left: .8em; color: #fff6; font-weight: 400; letter-spacing: .08em; text-transform: none; }
+@media (pointer: coarse) { #ivs small { display: none; } }
 @keyframes fin { 0% { opacity: 1; } 100% { opacity: 0; } }
 #tg p { color: var(--a); }
 /* scoreboard */
@@ -439,6 +450,8 @@ h1 { margin: 0; font-size: 1em; line-height: 0; }
       <div id=cd>
         <p>Miragem · baseado em <a href=https://github.com/Noniv/abyssal-garden target=_blank>abyssal-garden</a></p>
         <p>Mapas: © colaboradores do OpenStreetMap (ODbL) · relevo SRTM (NASA/USGS) · Microsoft Building Footprints · cobertura do solo Esri · texturas Poly Haven (CC0)</p>
+        <p>Abertura: vídeo gerado com Google Flow</p>
+        <button id=rv>Rever abertura</button>
         <button id=cv>‹ Voltar</button>
       </div>
     </div>
@@ -475,6 +488,7 @@ h1 { margin: 0; font-size: 1em; line-height: 0; }
 <button id=o aria-label=Menu>≡</button>
 <div id=fim><small>Fim · Nova Aurora</small><h2 id=fti></h2><p id=fx></p><p id=ftr></p><div><button id=fag>Jogar de novo</button><button id=fok>Fechar</button></div></div>
 <div id=fade></div>
+<div id=iv><video id=ivv playsinline preload=none></video><div id=ivl></div><button id=ivs>Pular ›<small>clique ou Esc</small></button></div>
 <pre id=i></pre>
 <script>
 /*SCRIPT*/

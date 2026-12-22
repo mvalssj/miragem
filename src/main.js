@@ -803,5 +803,33 @@ addEventListener('keydown', (e) => { if (menu && gEl.className && e.code === 'Es
 // detail buttons: the current level is lit, the others reload the page with theirs
 $('mp').querySelectorAll('button').forEach((b, i) => { if (i === MAP) b.className = 'on'; else b.onclick = () => setMap(i); });
 $('q').querySelectorAll('button').forEach((b, i) => { if (i === 2 - LV) b.className = 'on'; else b.onclick = () => { keep('miragem', 2 - i); location.reload(); }; });
-document.addEventListener('pointerlockchange', () => ui(!document.pointerLockElement));
+document.addEventListener('pointerlockchange', () => { if (ivOn === 1) { if (!document.pointerLockElement) ivEnd(); return; } ui(!document.pointerLockElement); });
+
+// ---------------------------------------------------------------- opening video
+// The first "Novo jogo" of the campaign plays the opening. It ends on the menu's own logo, then fades straight
+// into play, where ECO's first line picks up the story. "Rever abertura" (Créditos) plays it and returns to the menu.
+// Pular, a click, Esc, Enter or Space skip it.
+const ivEl = $('iv'), ivV = $('ivv');
+let ivOn = 0, ivPlay = false, ivT = 0;
+$('ivl').append($('hd').cloneNode(true));
+const ivEnd = () => {
+  if (ivOn !== 1) return;
+  ivOn = 2; clearTimeout(ivT); ivEl.classList.add('out');
+  if (ivPlay) go();
+  setTimeout(() => { ivEl.className = ''; ivV.pause(); ivV.removeAttribute('src'); ivV.load(); ivOn = 0; }, 1700);
+};
+const intro = (play) => {
+  ivOn = 1; ivPlay = play; ivEl.className = 'on';
+  ivV.src = 'abertura.mp4?v=3';
+  const p = ivV.play(); if (p && p.catch) p.catch(ivEnd);
+  if (play && !mob) capture();   // lock the mouse now, while the click still counts: play then starts already captured
+};
+ivV.addEventListener('timeupdate', () => { if (ivOn === 1 && ivV.duration && ivV.currentTime > ivV.duration - 4.3) ivEl.classList.add('lg'); });
+ivV.addEventListener('ended', () => { ivT = setTimeout(ivEnd, 500); });
+ivV.addEventListener('error', ivEnd);
+$('ivs').onclick = ivEnd;
+addEventListener('mousedown', (e) => { if (ivOn === 1 && document.pointerLockElement) { e.stopImmediatePropagation(); ivEnd(); } }, { capture: true });
+addEventListener('keydown', (e) => { if (ivOn === 1 && ['Escape', 'Enter', 'Space'].includes(e.code)) { e.preventDefault(); e.stopImmediatePropagation(); ivEnd(); } }, { capture: true });
+bDive.onclick = () => { if (CAMP && !ws && !localStorage.miragemIntro) { keep('miragemIntro', 1); intro(true); } else go(); };
+$('rv').onclick = () => intro(false);
 
