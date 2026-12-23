@@ -820,11 +820,11 @@ const ivEnd = () => {
 };
 const intro = (play) => {
   ivOn = 1; ivPlay = play; ivEl.className = 'on';
-  ivV.src = 'abertura.mp4?v=5';
+  ivV.src = 'abertura.mp4?v=6';
   const p = ivV.play(); if (p && p.catch) p.catch(ivEnd);
   if (play && !mob) capture();   // lock the mouse now, while the click still counts: play then starts already captured
 };
-ivV.addEventListener('timeupdate', () => { if (ivOn === 1 && ivV.duration && ivV.currentTime > ivV.duration - 4.3) ivEl.classList.add('lg'); });
+ivV.addEventListener('timeupdate', () => { if (ivOn === 1 && ivV.duration && ivV.currentTime > ivV.duration - 7.6) ivEl.classList.add('lg'); });
 ivV.addEventListener('ended', () => { ivT = setTimeout(ivEnd, 500); });
 ivV.addEventListener('error', ivEnd);
 $('ivs').onclick = ivEnd;
